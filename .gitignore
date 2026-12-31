@@ -1,0 +1,18 @@
+# Сгенерированная сборка Android
+android/build/
+*.apk
+*.apk.idsig
+*.idsig
+
+# Временные файлы и черновики
+_scratch/
+*.log
+*.tmp
+
+# ОС и редакторы
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
+*.swp

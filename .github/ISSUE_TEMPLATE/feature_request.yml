@@ -1,0 +1,36 @@
+name: Предложение
+description: Идея по улучшению игры или приложения
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Опишите, какую возможность хотелось бы добавить и зачем она нужна.
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: Что предлагаете
+      description: Кратко опишите идею.
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: Зачем это нужно
+      description: Какую задачу игрока это решает.
+    validations:
+      required: false
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Для какой версии актуально
+      options:
+        - Обе версии (ПК и телефон)
+        - ПК (браузер)
+        - Android APK
+    validations:
+      required: true
