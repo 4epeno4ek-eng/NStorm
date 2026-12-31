@@ -10789,27 +10789,35 @@ class Renderer {
     ctx.stroke();
     ctx.restore();
 
-    // Статика островов и скал кэшируется в offscreen-канвас (рисуется один раз на карту).
+    // Статика островов и скал кэшируется в два offscreen-слоя: скалы (фон) и поверхность островов (передний план).
+    // Лианы рисуются МЕЖДУ ними: они свисают с карниза, но не перекрывают землю острова ниже по сетке карты —
+    // наоборот, клетки острова перекрывают лианы.
     const cache = this._ensureStaticCache();
-    if (cache) {
+    if (cache && cache.cliffs && cache.tops) {
       const hMax = MAP_H + 84;
-      const ss = (this._staticCache && this._staticCache.ss) || 1;
+      const ss = cache.ss || 1;
       const sx0 = clamp(Math.floor(b.left) - 2, 0, MAP_W - 1);
       const sy0 = clamp(Math.floor(b.top) - 2, 0, hMax - 1);
       const sx1 = clamp(Math.ceil(b.right) + 2, 0, MAP_W);
       const sy1 = clamp(Math.ceil(b.bottom) + 92, 0, hMax);
       const sw = sx1 - sx0, sh = sy1 - sy0;
-      if (sw > 0 && sh > 0) ctx.drawImage(cache, sx0 * ss, sy0 * ss, sw * ss, sh * ss, sx0, sy0, sw, sh);
+      if (sw > 0 && sh > 0) {
+        ctx.drawImage(cache.cliffs, sx0 * ss, sy0 * ss, sw * ss, sh * ss, sx0, sy0, sw, sh);
+        this.drawVines(ctx, time, b);
+        ctx.drawImage(cache.tops, sx0 * ss, sy0 * ss, sw * ss, sh * ss, sx0, sy0, sw, sh);
+      } else {
+        this.drawVines(ctx, time, b);
+      }
     } else {
       this.drawCliffs(ctx, b);
+      this.drawCliffClouds(ctx, map);
+      this.drawVines(ctx, time, b);
       for (let y = b.y0; y <= b.y1; y++) {
         for (let x = b.x0; x <= b.x1; x++) {
           if (map.isLand(x, y)) this.drawIslandTop(ctx, x, y);
         }
       }
     }
-    // Динамические лианы на карнизах скал: колышутся от ветра и от движения камеры.
-    this.drawVines(ctx, time, b);
     // Плоские декорации биомов: мёрзлые и лотосовые пруды, лавовые лужи, стога сена.
     this.drawBiomeFlatProps(ctx, time, b);
     // Реки, горные пики и водопады (динамический слой поверх статики).
@@ -11810,33 +11818,39 @@ class Renderer {
 Object.assign(Renderer.prototype, {
   /** Множитель разрешения растровых кэшей островов (1…2x) с ограничением по памяти. */
   _terrainCacheScale(w, h) {
-    const MAX_PX = 8e6;
+    // Два статичных слоя (скалы и поверхность островов) + слой деревьев: держим память в разумных пределах.
+    const MAX_PX = 6.5e6;
     return clamp(Math.sqrt(MAX_PX / Math.max(1, w * h)), 1, 2);
   },
 
-  /** Кэш статики карты: скалы, острова, облачная дымка под островами (сверхсэмплинг 1–2x для чёткости). */
+  /** Кэш статики карты: слой скал (с облачной дымкой) и слой поверхности островов — сверхсэмплинг 1–2x. */
   _ensureStaticCache() {
     const game = this.game, map = game.map;
     const ss = this._terrainCacheScale(MAP_W, MAP_H + 84);
     const key = (game.seed >>> 0) + '|' + map.cols + 'x' + map.rows + '|' + MAP_W + 'x' + MAP_H + '|v' + (map.version || 0) + '|s' + ss.toFixed(2);
-    if (this._staticCache && this._staticCache.key === key) return this._staticCache.canvas;
+    if (this._staticCache && this._staticCache.key === key) return this._staticCache;
     try {
-      const c = document.createElement('canvas');
-      c.width = Math.max(1, Math.round(MAP_W * ss));
-      c.height = Math.max(1, Math.round((MAP_H + 84) * ss));
-      const x = c.getContext('2d');
-      x.scale(ss, ss);
-      this.drawCliffs(x, { x0: 0, x1: map.cols - 1, y0: 0, y1: map.rows - 1 });
+      const cw = Math.max(1, Math.round(MAP_W * ss));
+      const ch = Math.max(1, Math.round((MAP_H + 84) * ss));
+      const cliffs = document.createElement('canvas');
+      cliffs.width = cw; cliffs.height = ch;
+      const cx = cliffs.getContext('2d');
+      cx.scale(ss, ss);
+      this.drawCliffs(cx, { x0: 0, x1: map.cols - 1, y0: 0, y1: map.rows - 1 });
+      this.drawCliffClouds(cx, map);
+      const tops = document.createElement('canvas');
+      tops.width = cw; tops.height = ch;
+      const tx = tops.getContext('2d');
+      tx.scale(ss, ss);
       for (let ty = 0; ty < map.rows; ty++) {
-        for (let tx = 0; tx < map.cols; tx++) {
-          if (map.isLand(tx, ty)) this.drawIslandTop(x, tx, ty);
+        for (let x = 0; x < map.cols; x++) {
+          if (map.isLand(x, ty)) this.drawIslandTop(tx, x, ty);
         }
       }
-      this.drawCliffClouds(x, map);
-      this._staticCache = { key, canvas: c, ss };
-      return c;
+      this._staticCache = { key, cliffs, tops, ss };
+      return this._staticCache;
     } catch (err) {
-      this._staticCache = { key, canvas: null, ss: 1 };
+      this._staticCache = { key, cliffs: null, tops: null, ss: 1 };
       return null;
     }
   },
