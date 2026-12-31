@@ -807,6 +807,8 @@ button { font-family: inherit; }
   text-decoration: none; cursor: pointer; transition: border-color 0.12s, color 0.12s, background 0.12s;
 }
 .title-version:hover { border-color: rgba(125, 230, 255, 0.7); color: #ffffff; background: rgba(16, 38, 76, 0.8); }
+.title-credit { margin-top: 5px; text-align: center; font-size: 8px; line-height: 1.25; letter-spacing: 0.2px; color: #7f9cc2; }
+.title-credit b { color: #a9c6e8; font-weight: 700; }
 .title-name {
   margin: 2px 0 2px; font-family: "Trebuchet MS", "Segoe UI", sans-serif; font-weight: 900;
   font-size: clamp(25px, 4.4vw, 36px); letter-spacing: 6px; line-height: 1; text-indent: 2px;
@@ -1257,6 +1259,7 @@ button { font-family: inherit; }
   #titleModal .title-actions { flex: 0 0 auto; margin-top: 5px; gap: 7px; }
   #titleModal .title-start { padding: 8px 32px; font-size: 12px; letter-spacing: 1.8px; border-radius: 10px; }
   #titleModal .title-options-btn { padding: 8px 20px; font-size: 10px; border-radius: 10px; }
+  #titleModal .title-credit { margin-top: 4px; font-size: 7px; }
 }
 /* Низкие/узкие телефоны (740×360 и похожие): ещё компактнее, чтобы 4 противника + креатив влезали без прокрутки */
 @media (max-height: 405px) and (max-width: 900px) {
@@ -1312,6 +1315,7 @@ button { font-family: inherit; }
   #titleModal .title-actions { margin-top: 2px; gap: 5px; }
   #titleModal .title-start { padding: 6px 26px; font-size: 11px; letter-spacing: 1.5px; border-radius: 8px; }
   #titleModal .title-options-btn { padding: 6px 14px; font-size: 9.5px; border-radius: 8px; }
+  #titleModal .title-credit { margin-top: 2px; font-size: 6.2px; }
 }
 /* Телефон в портретной ориентации: две колонки, меню по-прежнему без прокрутки */
 @media (pointer: coarse) and (max-width: 780px) and (orientation: portrait) {
@@ -1637,6 +1641,7 @@ button { font-family: inherit; }
         <button id="titleMpBtn" class="ghost-btn title-options-btn" type="button" title="Сетевая игра через интернет (P2P WebRTC): 1 на 1 или кооператив">Сетевая игра</button>
         <button id="titleOptionsBtn" class="ghost-btn title-options-btn" type="button" title="Настройки графики, звука и полноэкранного режима">Опции</button>
       </div>
+      <div class="title-credit">Фанатская игра по мотивам <b>NetStorm: Islands at War</b> (1997, Titanic Entertainment / Activision)</div>
     </div>
   </div>
 
@@ -1724,6 +1729,7 @@ button { font-family: inherit; }
       <button class="modal-close" id="helpClose" title="Закрыть">×</button>
       <h2>Как играть</h2>
       <p class="lead">Нимбианцы живут на парящих островах, а их Высшие Жрецы слышат голос трёх фурий — Ветра, Грома и Дождя. В партии до <b>пяти фракций</b> (вы и от 1 до 4 противников-ИИ), и каждая воюет сама за себя. Чтобы победить, принесите на своём Алтаре в жертву <b>двух вражеских Жрецов</b> (любых противников). Первая жертва открывает новую стихию и возрождает Жреца-жертву у его Алтаря со щитом на 15 секунд, вторая сразу приносит победу. Так же побеждает и любой ИИ, успевший завершить два ритуала.</p>
+      <p class="lead"><b>Фанатская игра по мотивам</b> классической стратегии <b>NetStorm: Islands at War</b> (1997, Titanic Entertainment / Activision). Проект неофициальный и не связан с правообладателями оригинальной игры.</p>
       <div class="help-grid">
         <div>
           <h3>Стихии и Обелиски</h3>
@@ -1828,6 +1834,7 @@ button { font-family: inherit; }
 
 /* ============================================================================
    NETSTORM: ОСКОЛКИ НЕБЕС
+   Фанатская игра по мотивам NetStorm: Islands at War (1997, Titanic Entertainment / Activision).
    Одиночный и сетевой HTML5 Canvas RTS по мотивам NetStorm: Islands at War (1997).
    Никаких внешних зависимостей: только Canvas 2D API и Web Audio API.
    ========================================================================== */
