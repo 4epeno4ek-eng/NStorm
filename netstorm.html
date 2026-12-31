@@ -797,8 +797,8 @@ button { font-family: inherit; }
 .title-head { flex: 0 0 auto; }
 .title-emblem { width: 44px; height: 44px; flex-shrink: 0; display: grid; place-items: center; }
 .title-emblem svg { width: 44px; height: 44px; display: block; filter: drop-shadow(0 0 14px rgba(90, 220, 255, 0.5)); }
-.title-sub { margin-top: 3px; padding-left: 2px; font-size: 9px; font-weight: 800; letter-spacing: 3.4px; text-transform: uppercase; color: #86a8d6; text-align: center; white-space: nowrap; }
-.title-name-row { display: flex; align-items: baseline; gap: 8px; flex-wrap: nowrap; }
+.title-sub-row { display: flex; align-items: center; gap: 8px; margin-top: 3px; flex-wrap: nowrap; }
+.title-sub { padding-left: 2px; font-size: 9px; font-weight: 800; letter-spacing: 3.4px; text-transform: uppercase; color: #86a8d6; text-align: left; white-space: nowrap; }
 .title-version {
   flex-shrink: 0; padding: 2px 6px; border-radius: 6px;
   font-size: 8px; font-weight: 800; letter-spacing: 0.4px; line-height: 1.2;
@@ -1208,7 +1208,8 @@ button { font-family: inherit; }
   #titleModal .title-emblem, #titleModal .title-emblem svg { width: 34px; height: 34px; }
   #titleModal .title-name { font-size: 25px; letter-spacing: 5px; margin: 0; }
   #titleModal .title-version { font-size: 7.6px; padding: 2px 5px; }
-  #titleModal .title-sub { font-size: 7.5px; letter-spacing: 2.4px; margin-top: 1px; }
+  #titleModal .title-sub { font-size: 7.5px; letter-spacing: 2.4px; }
+  #titleModal .title-sub-row { margin-top: 1px; gap: 6px; }
   #titleModal .title-lead { font-size: 9.2px; line-height: 1.35; padding-left: 10px; margin: 0; overflow: hidden; }
   #titleModal .title-grid {
     flex: 0 0 auto; display: grid;
@@ -1265,7 +1266,8 @@ button { font-family: inherit; }
   #titleModal .title-emblem, #titleModal .title-emblem svg { width: 28px; height: 28px; }
   #titleModal .title-name { font-size: 21px; letter-spacing: 4px; }
   #titleModal .title-version { font-size: 6.8px; padding: 1px 4px; }
-  #titleModal .title-sub { font-size: 6.5px; letter-spacing: 2px; margin-top: 0; }
+  #titleModal .title-sub { font-size: 6.5px; letter-spacing: 2px; }
+  #titleModal .title-sub-row { margin-top: 0; gap: 5px; }
   #titleModal .title-lead { display: none; }
   #titleModal .title-grid { grid-template-columns: 1.05fr 1fr 1fr; gap: 3px 5px; }
   #titleModal .title-block { padding: 2px 5px 3px; border-radius: 8px; }
@@ -1549,11 +1551,11 @@ button { font-family: inherit; }
           </svg>
         </div>
         <div class="title-head">
-          <div class="title-name-row">
-            <h1 class="title-name">NETSTORM</h1>
+          <h1 class="title-name">NETSTORM</h1>
+          <div class="title-sub-row">
+            <div class="title-sub">Осколки небес</div>
             <a class="title-version" id="titleVersion" href="https://github.com/4epeno4ek-eng/NStorm" target="_blank" rel="noopener" title="Версия 1.0 · 01.01.2027 · открыть репозиторий на GitHub">v1.0 · 01.01.2027 ↗</a>
           </div>
-          <div class="title-sub">Осколки небес</div>
         </div>
         <p class="title-lead">Выберите размер парящего архипелага, цвета вашего Ордена и каждого противника, число врагов, стартовые стихии и правила партии. Карта и острова генерируются заново для каждого боя.</p>
       </div>
