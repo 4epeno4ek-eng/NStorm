@@ -52,8 +52,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$env:TAG" `
-            "netstorm-android.apk" `
-            "netstorm.html" `
-            --title "NETSTORM $env:TAG" `
-            --generate-notes
+          gh release view "$env:TAG" --json tagName *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload "$env:TAG" "netstorm-android.apk" "netstorm.html" --clobber
+          } else {
+            gh release create "$env:TAG" `
+              "netstorm-android.apk" `
+              "netstorm.html" `
+              --title "NETSTORM $env:TAG" `
+              --generate-notes
+          }
