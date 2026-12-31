@@ -1121,6 +1121,8 @@ button { font-family: inherit; }
   .bridge-snap-row { display: block; }
   /* Кнопки для тач-управления: ESC вверху слева, ЛКМ/ПКМ внизу справа */
   .mp-paste-btn { display: inline-flex; }
+  /* На мобильном полный экран включается сам — переключатель в опциях не нужен */
+  .fullscreen-row { display: none !important; }
   /* На титульном экране (до старта боя) HUD не нужен — меню занимает весь экран */
   body:not(.in-game) #topbar,
   body:not(.in-game) #dock,
@@ -1460,7 +1462,7 @@ button { font-family: inherit; }
             <button class="gfx-toggle" data-gfx="bloom" type="button"><span class="tg-check"></span>Свечение и вспышки</button>
             <button class="gfx-toggle" data-gfx="fps" type="button" title="Показывать счётчик кадров в секунду в верхней панели"><span class="tg-check"></span>Счётчик FPS</button>
           </div>
-          <div class="sound-row" style="margin-top:8px">
+          <div class="sound-row fullscreen-row" style="margin-top:8px">
             <label>Полный экран</label>
             <button id="fullscreenBtn" class="mini-btn" type="button" title="Включить или выключить полноэкранный режим">Полный экран: выкл</button>
           </div>
