@@ -804,7 +804,9 @@ button { font-family: inherit; }
   font-size: 8px; font-weight: 800; letter-spacing: 0.4px; line-height: 1.2;
   color: #b9d6f6; background: rgba(4, 10, 24, 0.62);
   border: 1px solid rgba(110, 160, 235, 0.28); white-space: nowrap;
+  text-decoration: none; cursor: pointer; transition: border-color 0.12s, color 0.12s, background 0.12s;
 }
+.title-version:hover { border-color: rgba(125, 230, 255, 0.7); color: #ffffff; background: rgba(16, 38, 76, 0.8); }
 .title-name {
   margin: 2px 0 2px; font-family: "Trebuchet MS", "Segoe UI", sans-serif; font-weight: 900;
   font-size: clamp(25px, 4.4vw, 36px); letter-spacing: 6px; line-height: 1; text-indent: 2px;
@@ -1549,7 +1551,7 @@ button { font-family: inherit; }
         <div class="title-head">
           <div class="title-name-row">
             <h1 class="title-name">NETSTORM</h1>
-            <span class="title-version" id="titleVersion" title="Версия и дата сборки">v1.0 · 01.01.2027</span>
+            <a class="title-version" id="titleVersion" href="https://github.com/4epeno4ek-eng/NStorm" target="_blank" rel="noopener" title="Версия 1.0 · 01.01.2027 · открыть репозиторий на GitHub">v1.0 · 01.01.2027 ↗</a>
           </div>
           <div class="title-sub">Осколки небес</div>
         </div>
@@ -18594,6 +18596,13 @@ class UI {
     window.addEventListener('blur', this.handleWindowBlur);
     window.addEventListener('pointerdown', () => { this.game.sound.unlock(); }, { passive: true });
 
+    const titleVersionEl = this.$('titleVersion');
+    if (titleVersionEl) titleVersionEl.addEventListener('click', (e) => {
+      if (window.NetStormAndroid && typeof NetStormAndroid.openUrl === 'function') {
+        e.preventDefault();
+        try { NetStormAndroid.openUrl(titleVersionEl.href); } catch (err) {}
+      }
+    });
     if (this.escBtn) this.escBtn.addEventListener('click', () => { this.onTouchEsc(); this.escBtn.blur(); });
     if (this.touchLmb) this.touchLmb.addEventListener('click', () => { this.onTouchLmb(); this.touchLmb.blur(); });
     if (this.touchRmb) this.touchRmb.addEventListener('click', () => { this.onTouchRmb(); this.touchRmb.blur(); });

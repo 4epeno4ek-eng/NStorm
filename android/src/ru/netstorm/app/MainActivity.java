@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -99,6 +100,23 @@ public class MainActivity extends Activity {
             }
 
             @JavascriptInterface
+            public void openUrl(final String url) {
+                if (url == null) return;
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            if (url.startsWith("http://") || url.startsWith("https://")) {
+                                Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                                startActivity(i);
+                            }
+                        } catch (Exception ignored) {}
+                    }
+                });
+            }
+
+            @JavascriptInterface
             public String getClipboardText() {
                 final String[] out = { "" };
                 final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
@@ -155,6 +173,13 @@ public class MainActivity extends Activity {
         if (uri == null) return true;
         String scheme = uri.getScheme();
         if ("file".equals(scheme) || "about".equals(scheme) || "data".equals(scheme) || "blob".equals(scheme)) return false;
+        if ("http".equals(scheme) || "https".equals(scheme)) {
+            try {
+                Intent i = new Intent(Intent.ACTION_VIEW, uri);
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+            } catch (Exception ignored) {}
+        }
         return true;
     }
 
