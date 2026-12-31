@@ -23,13 +23,23 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Install Android SDK 34 packages
+      - name: Setup Android SDK 34
         shell: pwsh
         run: |
-          sdkmanager "platforms;android-34" "build-tools;34.0.0"
+          $sdk = "$env:RUNNER_TEMP\android-sdk"
+          $tools = "$env:RUNNER_TEMP\cmdline-tools"
+          $zip = "$env:RUNNER_TEMP\cmdline-tools.zip"
+          New-Item -ItemType Directory -Force -Path $sdk | Out-Null
+          Invoke-WebRequest -Uri "https://dl.google.com/android/repository/commandlinetools-win-11076708_latest.zip" -OutFile $zip
+          Expand-Archive -Path $zip -DestinationPath $tools -Force
+          New-Item -ItemType Directory -Force -Path "$sdk\cmdline-tools\latest" | Out-Null
+          Move-Item "$tools\cmdline-tools\*" "$sdk\cmdline-tools\latest\" -Force
+          $sdkm = "$sdk\cmdline-tools\latest\bin\sdkmanager.bat"
+          $yes = (1..60 | ForEach-Object { 'y' }) -join "`n"
+          $yes | & $sdkm --sdk_root=$sdk --licenses | Out-Null
+          & $sdkm --sdk_root=$sdk "platforms;android-34" "build-tools;34.0.0"
+          "ANDROID_HOME=$sdk" >> $env:GITHUB_ENV
+          "ANDROID_SDK_ROOT=$sdk" >> $env:GITHUB_ENV
 
       - name: Build APK
         shell: pwsh
