@@ -10817,6 +10817,7 @@ class Renderer {
           if (map.isLand(x, y)) this.drawIslandTop(ctx, x, y);
         }
       }
+      this.drawVineBushes(ctx);
     }
     // Плоские декорации биомов: мёрзлые и лотосовые пруды, лавовые лужи, стога сена.
     this.drawBiomeFlatProps(ctx, time, b);
@@ -11847,6 +11848,8 @@ Object.assign(Renderer.prototype, {
           if (map.isLand(x, ty)) this.drawIslandTop(tx, x, ty);
         }
       }
+      // Кустики на карнизах, из которых «вырастают» свисающие лианы (пекутся в слой островов).
+      this.drawVineBushes(tx);
       this._staticCache = { key, cliffs, tops, ss };
       return this._staticCache;
     } catch (err) {
@@ -13065,6 +13068,92 @@ Object.assign(Renderer.prototype, {
    ДИНАМИЧЕСКИЕ ЛИАНЫ: качаются от ветра и «инерции» движения камеры
    ========================================================================== */
 Object.assign(Renderer.prototype, {
+  /**
+   * Кустики на кромке острова в местах, где растут лианы: рисуются в слое поверхности островов
+   * (после земли, перед деревьями), визуально переходят в свисающие вниз лианы. Ходить по ним можно —
+   * это чистая декорация, коллизий она не добавляет.
+   */
+  drawVineBushes(ctx) {
+    const map = this.game.map;
+    const vines = map && map.vines;
+    if (!vines || !vines.length) return;
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    for (const v of vines) {
+      const lvs = v.leaves;
+      if (!lvs || !lvs.length) continue;
+      const x = v.x, y = v.y;
+      const c0 = lvs[0].col;
+      const c1 = lvs[1 % lvs.length].col;
+      const c2 = lvs[2 % lvs.length].col;
+      const wob = Math.sin(v.ph);
+      // Мягкая тень у кромки
+      ctx.fillStyle = 'rgba(4, 12, 16, 0.28)';
+      ctx.beginPath();
+      ctx.ellipse(x, y - 1.2, 6.4, 2.4, 0, 0, TAU);
+      ctx.fill();
+      // Стебли-корешки, переходящие в свисающую лиану
+      ctx.strokeStyle = 'rgba(16, 38, 28, 0.8)';
+      ctx.lineWidth = 1.9;
+      ctx.beginPath();
+      ctx.moveTo(x - 2.4, y - 3.4);
+      ctx.quadraticCurveTo(x - 1.5, y + 0.8, x - 0.2, y + 4.6);
+      ctx.stroke();
+      ctx.strokeStyle = v.col || '#4f8a5a';
+      ctx.lineWidth = 1.15;
+      ctx.beginPath();
+      ctx.moveTo(x - 2.1, y - 3.2);
+      ctx.quadraticCurveTo(x - 1.2, y + 0.9, x + 0.2, y + 4.4);
+      ctx.stroke();
+      // Пара мелких листьев на переходе
+      ctx.fillStyle = c1;
+      ctx.beginPath(); ctx.ellipse(x + 1.9, y + 1.3, 2.6, 1.15, 0.55, 0, TAU); ctx.fill();
+      ctx.fillStyle = c2;
+      ctx.beginPath(); ctx.ellipse(x - 2.2, y + 1.9, 2.3, 1.05, -0.5, 0, TAU); ctx.fill();
+      // Пышный кустик над кромкой
+      const blobs = [
+        [x - 3.2, y - 4.2, 4.2, 2.7, -0.35, c1],
+        [x + 3.0, y - 4.0, 4.0, 2.6, 0.35, c2],
+        [x - 0.4, y - 5.4, 4.9, 3.1, -0.1, c0],
+        [x - 1.2 + wob * 0.5, y - 7.0, 3.5, 2.2, 0.15, c1],
+        [x + 1.6, y - 6.4, 3.2, 2.1, 0.3, c0]
+      ];
+      ctx.fillStyle = 'rgba(8, 28, 22, 0.55)';
+      for (const b of blobs) {
+        ctx.beginPath();
+        ctx.ellipse(b[0], b[1], b[2] + 0.8, b[3] + 0.8, b[4], 0, TAU);
+        ctx.fill();
+      }
+      for (const b of blobs) {
+        ctx.fillStyle = b[5];
+        ctx.beginPath();
+        ctx.ellipse(b[0], b[1], b[2], b[3], b[4], 0, TAU);
+        ctx.fill();
+      }
+      // Светлый блик на листве
+      ctx.fillStyle = 'rgba(210, 248, 205, 0.32)';
+      ctx.beginPath();
+      ctx.ellipse(x - 1.5, y - 6.5, 2.2, 1.05, -0.25, 0, TAU);
+      ctx.fill();
+      // Травинки по краям кустика
+      ctx.strokeStyle = c2;
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(x - 5.2, y - 3.2); ctx.quadraticCurveTo(x - 6.2, y - 5.6 + wob, x - 7.0, y - 6.8);
+      ctx.moveTo(x + 5.2, y - 3.0); ctx.quadraticCurveTo(x + 6.1, y - 5.3 - wob, x + 6.9, y - 6.4);
+      ctx.stroke();
+      // Цветок/ягода, если он есть у лианы
+      if (v.flower) {
+        ctx.fillStyle = v.flower;
+        ctx.beginPath(); ctx.arc(x + 2.7, y - 5.8, 1.75, 0, TAU); ctx.fill();
+        ctx.fillStyle = 'rgba(255, 250, 215, 0.9)';
+        ctx.beginPath(); ctx.arc(x + 2.7, y - 5.8, 0.7, 0, TAU); ctx.fill();
+      }
+    }
+    ctx.restore();
+  },
+
   drawVines(ctx, time, b) {
     const map = this.game.map;
     const vines = map.vines;
