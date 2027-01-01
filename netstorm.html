@@ -5200,6 +5200,10 @@ class Unit extends Entity {
     this.viewDir = this.facing > 0 ? 'right' : 'left';
     this.headingX = this.facing * 60;
     this.headingY = 0;
+    // Переход поворота: от какого вида к какому и когда начался (для промежуточных кадров).
+    this.turnFrom = null;
+    this.turnStart = -1e9;
+    this.turnDur = 240;
     this.bobPhase = Math.random() * TAU;
     this.moving = false;
     this.isTransport = TRANSPORT_KINDS.has(kind);
@@ -5297,6 +5301,12 @@ class Unit extends Entity {
     else if (ady > adx * 1.28) nd = this.headingY > 0 ? 'down' : 'up';
     else nd = adx >= ady ? (this.headingX > 0 ? 'right' : 'left') : (this.headingY > 0 ? 'down' : 'up');
     if (nd !== this.viewDir) {
+      const prev = this.viewDir;
+      this.turnFrom = prev;
+      this.turnStart = this.game.time;
+      const opposite = (prev === 'left' && nd === 'right') || (prev === 'right' && nd === 'left') ||
+        (prev === 'down' && nd === 'up') || (prev === 'up' && nd === 'down');
+      this.turnDur = opposite ? 320 : 230;
       this.viewDir = nd;
       // Горизонтальный facing по-прежнему нужен логике переноски/оружия — обновляем только для боковых видов.
       if (nd === 'left') this.facing = -1;
@@ -18586,22 +18596,14 @@ Object.assign(Renderer.prototype, {
       ctx.scale(1 + 0.06 * k, 1 - 0.05 * k);
       ctx.translate(-u.x, -(u.y - 6));
     }
-    switch (u.kind) {
-      case 'golem': this.drawGolem(ctx, u, time); break;
-      case 'skater': this.drawSkater(ctx, u, time); break;
-      case 'crab': this.drawCrab(ctx, u, time); break;
-      case 'bulf': this.drawBulf(ctx, u, time); break;
-      case 'air_balloon': this.drawBalloon(ctx, u, time); break;
-      case 'airship': this.drawAirship(ctx, u, time); break;
-      case 'whirligig': this.drawWhirligig(ctx, u, time); break;
-      case 'manowar': this.drawManOWar(ctx, u, time); break;
-      case 'priest': this.drawPriest(ctx, u, time, zoom); break;
-      case 'basalt_crawler': this.drawBasaltCrawler(ctx, u, time); break;
-      case 'astral_ray': this.drawAstralRay(ctx, u, time); break;
-      case 'snow_crawler': this.drawSnowCrawler(ctx, u, time); break;
-      case 'gargoyle': this.drawGargoyle(ctx, u, time); break;
-      case 'phantom': this.drawPhantom(ctx, u, time); break;
-      case 'ice_falcon': this.drawIceFalcon(ctx, u, time); break;
+    const groundTurn = (u.kind === 'golem' || u.kind === 'skater' || u.kind === 'crab' || u.kind === 'bulf' ||
+      u.kind === 'basalt_crawler' || u.kind === 'snow_crawler' || u.kind === 'priest');
+    const turnAge = time - (u.turnStart === undefined ? -1e9 : u.turnStart);
+    const turnDur = u.turnDur || 240;
+    if (groundTurn && u.turnFrom && u.turnFrom !== u.viewDir && turnAge >= 0 && turnAge < turnDur) {
+      this.drawGroundUnitTurn(ctx, u, time, zoom, clamp(turnAge / turnDur, 0, 1));
+    } else {
+      this.drawUnitBody(ctx, u, time, zoom);
     }
     ctx.restore();
     // Дым и искры у тяжело раненного юнита — визуальный сигнал, что пора отступать или лечить.
@@ -18665,6 +18667,71 @@ Object.assign(Renderer.prototype, {
       const topY = u.kind === 'priest' ? u.y - 32 : u.y + this.unitBarTop(u) + 7;
       this.drawSlowFx(ctx, u.x, topY, time, 9);
     }
+  },
+
+  /** Отрисовка тела юнита в его текущем направлении/состоянии. */
+  drawUnitBody(ctx, u, time, zoom) {
+    switch (u.kind) {
+      case 'golem': this.drawGolem(ctx, u, time); break;
+      case 'skater': this.drawSkater(ctx, u, time); break;
+      case 'crab': this.drawCrab(ctx, u, time); break;
+      case 'bulf': this.drawBulf(ctx, u, time); break;
+      case 'air_balloon': this.drawBalloon(ctx, u, time); break;
+      case 'airship': this.drawAirship(ctx, u, time); break;
+      case 'whirligig': this.drawWhirligig(ctx, u, time); break;
+      case 'manowar': this.drawManOWar(ctx, u, time); break;
+      case 'priest': this.drawPriest(ctx, u, time, zoom); break;
+      case 'basalt_crawler': this.drawBasaltCrawler(ctx, u, time); break;
+      case 'astral_ray': this.drawAstralRay(ctx, u, time); break;
+      case 'snow_crawler': this.drawSnowCrawler(ctx, u, time); break;
+      case 'gargoyle': this.drawGargoyle(ctx, u, time); break;
+      case 'phantom': this.drawPhantom(ctx, u, time); break;
+      case 'ice_falcon': this.drawIceFalcon(ctx, u, time); break;
+    }
+  },
+
+  /** Промежуточные кадры поворота наземного юнита между двумя направлениями. */
+  drawGroundUnitTurn(ctx, u, time, zoom, p) {
+    const from = u.turnFrom, to = u.viewDir;
+    const ease = p * p * (3 - 2 * p);
+    const origView = u.viewDir, origFacing = u.facing;
+    const opposite = (from === 'left' && to === 'right') || (from === 'right' && to === 'left') ||
+      (from === 'down' && to === 'up') || (from === 'up' && to === 'down');
+    const drawAt = (view, sx, alpha, rot) => {
+      if (alpha <= 0.004) return;
+      u.viewDir = view;
+      u.facing = view === 'left' ? -1 : (view === 'right' ? 1 : (origFacing || 1));
+      ctx.save();
+      ctx.globalAlpha *= alpha;
+      const cx = u.x, cy = u.y - 4;
+      ctx.translate(cx, cy);
+      if (rot) ctx.rotate(rot);
+      // Лёгкое вертикальное сжатие в середине поворота добавляет объём/перспективу.
+      const sy = 1 + 0.035 * Math.sin(ease * Math.PI);
+      ctx.scale(Math.max(0.06, sx), sy);
+      ctx.translate(-cx, -cy);
+      this.drawUnitBody(ctx, u, time, zoom);
+      ctx.restore();
+    };
+    if (opposite) {
+      // Разворот на 180°: карточка сужается до ребра, затем разворачивается уже новым видом.
+      const sx = Math.abs(Math.cos(ease * Math.PI));
+      const view = ease < 0.5 ? from : to;
+      drawAt(view, sx, 1, 0);
+    } else {
+      // Поворот на 90°: старый вид уходит в перспективное сужение, новый выходит из него.
+      const a = ease * Math.PI / 2;
+      const sxOld = Math.max(0.06, Math.cos(a));
+      const sxNew = Math.max(0.06, Math.sin(a));
+      const oldAlpha = 1 - ease;
+      const newAlpha = ease;
+      const rotAmp = 0.1 * Math.sin(ease * Math.PI);
+      const dirSign = (to === 'right' || to === 'down' || (to === 'left' && from === 'down')) ? 1 : -1;
+      drawAt(from, sxOld, oldAlpha, -rotAmp * dirSign);
+      drawAt(to, sxNew, newAlpha, rotAmp * dirSign);
+    }
+    u.viewDir = origView;
+    u.facing = origFacing;
   },
 
   unitHpColor(ratio) {
