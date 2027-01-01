@@ -1927,6 +1927,16 @@ const BIOME_FLOWER_COLS = [
   ['rgba(230, 180, 255, 0.95)', 'rgba(170, 120, 255, 0.95)']
 ];
 const BIOME_VINE_COL = ['#3f7a56', '#6f9db8', '#a8762e', '#5a3a34', '#2f8a9a', '#3a8a46', '#553889'];
+// Палитры папоротников по биомам: [тёмный контур/стержень, средний тон, светлый тон].
+const BIOME_FERN_COLS = [
+  ['rgba(14, 48, 30, 0.96)', 'rgba(58, 132, 74, 0.96)', 'rgba(142, 212, 116, 0.96)'],
+  ['rgba(58, 92, 116, 0.96)', 'rgba(138, 188, 214, 0.96)', 'rgba(232, 248, 255, 0.97)'],
+  ['rgba(86, 46, 20, 0.96)', 'rgba(166, 102, 40, 0.96)', 'rgba(240, 184, 86, 0.96)'],
+  ['rgba(24, 14, 12, 0.96)', 'rgba(76, 42, 30, 0.94)', 'rgba(160, 78, 40, 0.94)'],
+  ['rgba(10, 48, 60, 0.96)', 'rgba(38, 126, 144, 0.96)', 'rgba(150, 234, 240, 0.96)'],
+  ['rgba(10, 56, 24, 0.96)', 'rgba(42, 132, 56, 0.96)', 'rgba(126, 210, 100, 0.96)'],
+  ['rgba(28, 18, 50, 0.96)', 'rgba(66, 44, 112, 0.94)', 'rgba(136, 98, 194, 0.92)']
+];
 // Уникальные декорации биомов (названия для подсказок/запрета стройки)
 const BIOME_PROP_INFO = {
   ruin: 'Древние руины', stone: 'Руна-камень', ice_spire: 'Ледяной шпиль', frozen_pond: 'Мёрзлый пруд',
@@ -3940,13 +3950,19 @@ class GameMap {
         else if (biome === BIOME_CRYSTAL) { rPine = 0.32; rRound = 0.48; rGold = 0.56; }
         else if (biome === BIOME_JUNGLE) { rPine = 0.28; rRound = 0.84; rGold = 0.88; }
         else if (biome === BIOME_VOID) { rPine = 0.4; rRound = 0.62; rGold = 0.74; }
+        // Древовидные папоротники растут в лесу наравне с елями и лиственными.
+        const rFern = [0.16, 0.09, 0.16, 0.07, 0.15, 0.28, 0.13][biome] || 0.12;
         for (let k = 0; k < count; k++) {
           const px2 = cx + trng.range(-10.5, 10.5), py2 = cy + trng.range(1.5, 10.5);
+          const fernRoll = trng.next();
           const roll = trng.next();
           let kind = 'pine';
-          if (roll > rPine) kind = 'round';
-          if (roll > rRound) kind = 'gold';
-          if (roll > rGold) kind = 'spirit';
+          if (fernRoll < rFern) kind = 'fern';
+          else {
+            if (roll > rPine) kind = 'round';
+            if (roll > rRound) kind = 'gold';
+            if (roll > rGold) kind = 'spirit';
+          }
           this.trees.push({
             x: px2, y: py2, kind, biome,
             tint: (biome === BIOME_AUTUMN && trng.next() < 0.45) ? 'red' : (trng.next() < 0.5 ? 'a' : 'b'),
@@ -3967,20 +3983,27 @@ class GameMap {
         if (y + 1 < H && isLandIdx(idxOf(x, y + 1))) continue; // только карнизы над бездной
         const lush = hash2(x, y, (seed & 1023) + 117);
         const vb = this.biome[i] || 0;
-        let count = lush > 0.62 ? 3 : (lush > 0.28 ? 2 : 1);
-        if (vb === BIOME_JUNGLE) count += 1;
-        else if (vb === BIOME_VOLCANIC || vb === BIOME_SNOW) count = Math.max(1, count - (lush < 0.62 ? 1 : 0));
+        // Лианы растут пучками: из одной точки на кромке выходит 1–4 стебля разной длины.
+        let clusterCount = 1;
+        if ((vb === BIOME_JUNGLE && lush > 0.5) ||
+            ((vb !== BIOME_VOLCANIC && vb !== BIOME_SNOW) && lush > 0.78)) clusterCount = 2;
         const px = x * TILE, py = y * TILE;
         const leafPal = BIOME_LEAF_COLS[vb] || BIOME_LEAF_COLS[0];
         const flowerPal = BIOME_FLOWER_COLS[vb] || BIOME_FLOWER_COLS[0];
         const vineCol = BIOME_VINE_COL[vb] || BIOME_VINE_COL[0];
         const lenK = vb === BIOME_SNOW ? 0.74 : (vb === BIOME_VOLCANIC ? 0.8 : (vb === BIOME_JUNGLE ? 1.22 : (vb === BIOME_VOID ? 1.06 : 1)));
-        for (let v = 0; v < count; v++) {
-          const lx = px + 5 + vrng.range(0, TILE - 10);
-          // Лианы длиннее и тоньше: свисают далеко в бездну, но не выглядят толстыми канатами.
-          const llen = Math.round((20 + vrng.range(0, 34) + (lush > 0.7 ? 14 : 0)) * lenK);
-          const thick = (vb === BIOME_JUNGLE ? 1.52 : (vb === BIOME_VOLCANIC ? 1.22 : (vb === BIOME_SNOW ? 1.18 : 1.32)))
-            + vrng.range(0, 0.42) + Math.min(0.22, llen * 0.003);
+        for (let cl = 0; cl < clusterCount; cl++) {
+          // Общая точка крепления пучка: все стебли кластера выходят из одного места.
+          const lx = px + (clusterCount === 1 ? vrng.range(8, TILE - 8)
+            : (cl === 0 ? vrng.range(5, TILE * 0.42) : vrng.range(TILE * 0.58, TILE - 5)));
+          const ly = py + TILE - 3.5;
+          const stemCount = 1 + Math.floor(vrng.next() * 4); // случайно 1..4 стебля
+          const clusterBase = 18 + vrng.range(0, 9) + (lush > 0.7 ? 6 : 0);
+          for (let vi = 0; vi < stemCount; vi++) {
+            // Стебли в пучке разной длины: каждый следующий длиннее предыдущего.
+            const llen = Math.min(86, Math.round((clusterBase + vi * (8.5 + vrng.range(0, 4.5)) + vrng.range(0, 5)) * lenK));
+            const thick = (vb === BIOME_JUNGLE ? 1.52 : (vb === BIOME_VOLCANIC ? 1.22 : (vb === BIOME_SNOW ? 1.18 : 1.32)))
+              + vrng.range(0, 0.42) + Math.min(0.22, llen * 0.003) + vi * 0.04;
           // Листья крупнее и сочнее: лучше читаются на фоне тёмных плит и в бездне.
           const baseLeaf = vb === BIOME_JUNGLE ? 6.4 : (vb === BIOME_SNOW || vb === BIOME_VOLCANIC ? 4.5 : 5.1);
           const leaves = [];
@@ -4071,12 +4094,14 @@ class GameMap {
             }
           }
           this.vines.push({
-            x: lx, y: py + TILE - 3.5, len: llen, thick, biome: vb,
-            col: vineCol,
-            amp: vrng.range(0.75, 1.8), ph: vrng.range(0, TAU), bow: vrng.range(-2.6, 2.6),
+            x: lx, y: ly, len: llen, thick, biome: vb,
+            col: vineCol, cluster: cl, clusterSize: stemCount,
+            amp: vrng.range(0.75, 1.8), ph: vrng.range(0, TAU),
+            bow: (vi - (stemCount - 1) / 2) * (2.8 + vrng.range(0, 1.1)) + vrng.range(-0.8, 0.8),
             react: vrng.range(0.7, 1.35), leaves, branches, thorns, curls, blossoms, flower,
             tipSide: vrng.next() > 0.5 ? 1 : -1, tipCurl: vrng.range(0.75, 1.25)
           });
+          }
         }
       }
     }
@@ -11598,6 +11623,43 @@ function drawStarShape(ctx, cx, cy, rOuter, rInner, points, rot, fill, stroke) {
 }
 
 /**
+ * Пучок травы на кромке острова: несколько изогнутых травинок с тёмной обводкой,
+ * цветными бликами и мелкими семенами/искрами на кончиках (cols = [тёмный, средний, светлый, тень, семена]).
+ */
+function drawGrassTuft(ctx, x, y, h, cols, lean = 0, seed = 0) {
+  if (!(h > 1)) return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  // Мягкая тень у основания (угловатая, без крупных овалов)
+  fillPolygon(ctx, [[-h * 0.46, 0.2], [-h * 0.12, -h * 0.1], [h * 0.42, 0.15], [h * 0.08, h * 0.26]], cols[3] || 'rgba(4, 12, 10, 0.28)', null);
+  const n = 5 + (Math.abs(Math.floor(seed * 7)) % 2);
+  for (let i = 0; i < n; i++) {
+    const f = (i + 0.5) / n - 0.5;
+    const bend = lean + f * 0.55;
+    const bx = f * h * 0.5;
+    const bh = h * (0.72 + 0.28 * (1 - Math.abs(f))) + (i % 2) * h * 0.12;
+    const tipX = bx + bend * h * (0.65 + Math.abs(f) * 0.3) + (i % 2 ? 0.5 : -0.5) * h * 0.08;
+    const tipY = -bh;
+    const ctrlX = bx + bend * h * 0.28;
+    const ctrlY = -bh * 0.62;
+    ctx.strokeStyle = cols[0];
+    ctx.lineWidth = Math.max(1.25, h * 0.185);
+    ctx.beginPath(); ctx.moveTo(bx, 0); ctx.quadraticCurveTo(ctrlX, ctrlY, tipX, tipY); ctx.stroke();
+    ctx.strokeStyle = i % 2 ? cols[2] : cols[1];
+    ctx.lineWidth = Math.max(0.68, h * 0.1);
+    ctx.beginPath(); ctx.moveTo(bx, 0); ctx.quadraticCurveTo(ctrlX, ctrlY, tipX, tipY); ctx.stroke();
+    // Семенная головка / светящаяся пыльца на паре травинок
+    if (cols[4] && (i === 1 || i === n - 2)) {
+      ctx.fillStyle = cols[4];
+      ctx.beginPath(); ctx.arc(tipX, tipY - 0.4, Math.max(0.65, h * 0.115), 0, TAU); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+/**
  * Папоротниковая вайя: изогнутый стержень с парными заострёнными листочками-пиннулами,
  * которые сужаются к кончику. Используется для наземных зарослей и кустиков на кромке островов.
  * cols = [тёмный контур/стержень, средний тон, светлый тон].
@@ -12662,21 +12724,21 @@ class Renderer {
         ctx.quadraticCurveTo(px + TILE * 0.55, py + TILE + depth * 0.57, px + TILE - 1, py + TILE + depth * 0.47);
         ctx.stroke();
 
-        // Вулканический биом: тлеющие жилы на скале
+        // Вулканический биом: тёмная расселина и остывшая корка на скале — без светящихся «царапин»
         if (bi === BIOME_VOLCANIC) {
-          ctx.save();
-          ctx.globalCompositeOperation = 'lighter';
-          ctx.strokeStyle = 'rgba(255, 130, 50, 0.55)';
-          ctx.lineWidth = 1.3;
-          ctx.lineCap = 'round';
-          ctx.lineJoin = 'round';
+          ctx.fillStyle = 'rgba(4, 3, 6, 0.42)';
           ctx.beginPath();
           ctx.moveTo(px + 6 + j1 * 8, py + TILE + 1);
-          ctx.lineTo(px + 10 + j2 * 8, py + TILE + depth * 0.42);
-          ctx.lineTo(px + 7 + j3 * 10, py + TILE + depth * 0.72);
-          if (j4 > 0.5) { ctx.moveTo(px + 10 + j2 * 8, py + TILE + depth * 0.42); ctx.lineTo(px + 16 + j4 * 6, py + TILE + depth * 0.5); }
+          ctx.lineTo(px + 9 + j2 * 8, py + TILE + depth * 0.4);
+          ctx.lineTo(px + 7 + j3 * 10, py + TILE + depth * 0.7);
+          ctx.lineTo(px + 13 + j4 * 6, py + TILE + depth * 0.55);
+          ctx.lineTo(px + 18 + j1 * 5, py + TILE + 1.5);
+          ctx.closePath(); ctx.fill();
+          ctx.strokeStyle = 'rgba(132, 112, 108, 0.26)'; ctx.lineWidth = 0.8; ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(px + 7, py + TILE + depth * 0.2);
+          ctx.lineTo(px + 9.5 + j2 * 4, py + TILE + depth * 0.34);
           ctx.stroke();
-          ctx.restore();
         }
 
         // Светящиеся кристаллы в скале (частота и цвет по биому)
@@ -12777,6 +12839,18 @@ class Renderer {
     const hs = (k) => hash2(x, y, S + k);
     const h1 = hs(3), h2 = hs(101);
     const T = TILE;
+    // Неровный органический контур (сугробы, пепельные пятна, лавовая корка) вместо ровных овалов.
+    const blobPts = (cx, cy, rx, ry, rot, key, n = 9) => {
+      const pts = [];
+      const cr = Math.cos(rot), sr = Math.sin(rot);
+      for (let i = 0; i < n; i++) {
+        const a = i / n * TAU;
+        const k = 0.78 + hs(key + i) * 0.42;
+        const lx = Math.cos(a) * rx * k, ly = Math.sin(a) * ry * k;
+        pts.push([cx + lx * cr - ly * sr, cy + lx * sr + ly * cr]);
+      }
+      return pts;
+    };
     const isGeyser = map.get(x, y) === GEYSER;
     const forestD = (!isGeyser && map.forest) ? map.forest[map.idx(x, y)] : 0;
     const bi = (map.biome ? map.biome[map.idx(x, y)] : 0) || 0;
@@ -13095,27 +13169,30 @@ class Renderer {
           ctx.beginPath(); ctx.moveTo(gbx, gby); ctx.lineTo(gbx - 1.8, gby - 3.8); ctx.moveTo(gbx, gby); ctx.lineTo(gbx + 0.8, gby - 4.6); ctx.stroke();
         }
       } else if (bi === BIOME_SNOW) {
-        // Снежные заносы, ледяная трещина, наст-рябь, искры и замёрзшие травинки
-        for (let i = 0; i < 4; i++) {
-          const sx = px + 5 + hs(410 + i) * (T - 10), sy = py + 6 + hs(420 + i) * (T - 10);
-          const rw = 5.0 + hs(430 + i) * 5.8, rh = 2.4 + hs(440 + i) * 2.2, rot = hs(450 + i) * 2.4;
-          ctx.fillStyle = 'rgba(96, 128, 168, 0.42)';
-          ctx.beginPath(); ctx.ellipse(sx + 0.9, sy + 1.3, rw, rh, rot, 0, TAU); ctx.fill();
-          ctx.fillStyle = 'rgba(244, 250, 255, ' + (0.58 + hs(460 + i) * 0.3).toFixed(3) + ')';
-          ctx.beginPath(); ctx.ellipse(sx, sy, rw, rh, rot, 0, TAU); ctx.fill();
-          ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
-          ctx.beginPath(); ctx.ellipse(sx - rw * 0.24, sy - rh * 0.28, rw * 0.45, rh * 0.4, rot, 0, TAU); ctx.fill();
+        // Снежные наносы неровной формы, ледяная трещина, наст-рябь, искры и замёрзшие травинки.
+        // Вместо ровных овалов — многолепестковые надувы с тенью, бликом и ветровой бороздкой.
+        for (let i = 0; i < 2; i++) {
+          const sx = px + 8 + hs(410 + i) * (T - 16), sy = py + 8 + hs(420 + i) * (T - 16);
+          const rw = 8.2 + hs(430 + i) * 5.4, rh = 3.4 + hs(440 + i) * 2.0, rot = (hs(450 + i) - 0.5) * 0.8;
+          fillPolygon(ctx, blobPts(sx + 1.2, sy + 1.5, rw, rh, rot, 4500 + i * 23, 10), 'rgba(96, 128, 168, 0.28)', null);
+          fillPolygon(ctx, blobPts(sx, sy, rw, rh, rot, 4500 + i * 23, 10), 'rgba(246, 251, 255, ' + (0.7 + hs(460 + i) * 0.22).toFixed(3) + ')', 'rgba(132, 170, 204, 0.34)', 0.55);
+          fillPolygon(ctx, blobPts(sx - rw * 0.2, sy - rh * 0.24, rw * 0.52, rh * 0.42, rot, 4520 + i * 23, 8), 'rgba(255, 255, 255, 0.68)', null);
+          ctx.strokeStyle = 'rgba(150, 190, 220, 0.46)'; ctx.lineWidth = 0.8; ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(sx - rw * 0.58, sy + rh * 0.16);
+          ctx.quadraticCurveTo(sx - rw * 0.08, sy + rh * 0.46, sx + rw * 0.55, sy + rh * 0.06);
+          ctx.stroke();
         }
-        ctx.strokeStyle = 'rgba(148, 206, 242, 0.7)'; ctx.lineWidth = 1.05; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.strokeStyle = 'rgba(148, 206, 242, 0.66)'; ctx.lineWidth = 1.0; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
         const ix0 = px + 4 + hs(470) * 8, iy0 = py + 4 + hs(471) * 7;
         const ix1 = ix0 + 5 + hs(472) * 6, iy1 = iy0 + 5 + hs(473) * 4;
         ctx.beginPath(); ctx.moveTo(ix0, iy0); ctx.lineTo(ix1, iy1); ctx.lineTo(ix1 - 3 + hs(474) * 6, iy1 + 7 + hs(475) * 5);
         ctx.moveTo(ix1, iy1); ctx.lineTo(ix1 + 6 + hs(477) * 5, iy1 + 1 + hs(478) * 4);
         ctx.moveTo(ix0, iy0); ctx.lineTo(ix0 - 2 + hs(1374) * 3, iy0 + 4 + hs(1375) * 3);
         ctx.stroke();
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)'; ctx.lineWidth = 0.65;
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)'; ctx.lineWidth = 0.65;
         ctx.beginPath(); ctx.moveTo(ix0 + 0.7, iy0 + 1.0); ctx.lineTo(ix1 + 0.7, iy1 + 1.0); ctx.stroke();
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.42)'; ctx.lineWidth = 0.8; ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)'; ctx.lineWidth = 0.8; ctx.lineCap = 'round';
         ctx.beginPath();
         for (let i = 0; i < 2; i++) {
           const wy = py + 7 + hs(1376 + i) * 16;
@@ -13131,10 +13208,12 @@ class Renderer {
         ctx.strokeStyle = 'rgba(164, 206, 224, 0.65)'; ctx.lineWidth = 0.9; ctx.lineCap = 'round';
         const swx = px + 6 + hs(1380) * 14, swy = py + 9 + hs(1381) * 12;
         ctx.beginPath(); ctx.moveTo(swx, swy); ctx.lineTo(swx - 1.6, swy - 4.2); ctx.moveTo(swx, swy); ctx.lineTo(swx + 0.8, swy - 5); ctx.moveTo(swx, swy); ctx.lineTo(swx + 2.4, swy - 3.2); ctx.stroke();
-        const stx = px + 7 + hs(1382) * 16, sty = py + 8 + hs(1383) * 16;
-        ctx.fillStyle = 'rgba(96, 132, 168, 0.5)'; ctx.beginPath(); ctx.ellipse(stx + 0.6, sty + 0.7, 2.2, 1.3, 0.5, 0, TAU); ctx.fill();
-        ctx.fillStyle = 'rgba(198, 228, 250, 0.86)'; ctx.beginPath(); ctx.ellipse(stx, sty, 2.2, 1.3, 0.5, 0, TAU); ctx.fill();
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.85)'; ctx.beginPath(); ctx.ellipse(stx - 0.4, sty - 0.5, 1.5, 0.7, 0.5, 0, TAU); ctx.fill();
+        // Замёрзший камешек — угловатый обломок со снежной шапкой (не овал)
+        const stx = px + 8 + hs(1382) * 15, sty = py + 9 + hs(1383) * 15;
+        const stp = [[stx - 2.3, sty + 1.0], [stx - 1.3, sty - 1.2], [stx + 0.7, sty - 1.6], [stx + 2.3, sty - 0.2], [stx + 1.4, sty + 1.4], [stx - 0.8, sty + 1.5]];
+        fillPolygon(ctx, stp.map(q => [q[0] + 0.5, q[1] + 0.6]), 'rgba(96, 132, 168, 0.42)', null);
+        fillPolygon(ctx, stp, 'rgba(190, 222, 246, 0.9)', 'rgba(86, 124, 164, 0.62)', 0.6);
+        fillPolygon(ctx, [[stx - 1.6, sty - 0.7], [stx + 0.5, sty - 1.3], [stx + 1.7, sty - 0.3], [stx + 0.2, sty - 0.1], [stx - 1.1, sty + 0.1]], 'rgba(255, 255, 255, 0.82)', null);
       } else if (bi === BIOME_AUTUMN) {
         // Опавшая листва с прожилками, сухая трава, веточки, грибы и тёплые камешки
         const leafCols = ['rgba(242, 172, 62, 0.94)', 'rgba(222, 112, 52, 0.9)', 'rgba(196, 66, 54, 0.86)', 'rgba(252, 212, 112, 0.92)', 'rgba(156, 98, 46, 0.86)'];
@@ -13166,47 +13245,43 @@ class Renderer {
           ctx.beginPath(); ctx.ellipse(px + 6 + hs(486 + i) * (T - 12), py + 6 + hs(488 + i) * (T - 12), 2.1, 1.2, hs(490 + i) * 3, 0, TAU); ctx.fill();
         }
       } else if (bi === BIOME_VOLCANIC) {
-        // Плиты базальта с фасками, пеплом, порами и несколькими тлеющими разломами
-        for (let i = 0; i < 3; i++) {
-          const bx = px + 4 + hs(1390 + i) * 9, by = py + 4 + hs(1391 + i) * 9;
-          const bw = 8 + hs(1392 + i) * 7, bh = 6 + hs(1393 + i) * 6;
+        // Базальтовые плиты, пепел, пемза, сера и остывшая лавовая корка — без ярких трещин-«царапин».
+        for (let i = 0; i < 4; i++) {
+          const bx = px + 3.5 + hs(1390 + i) * 9, by = py + 4 + hs(1391 + i) * 8;
+          const bw = 7.5 + hs(1392 + i) * 7.5, bh = 5.5 + hs(1393 + i) * 6;
           ctx.save(); ctx.translate(bx + bw / 2, by + bh / 2); ctx.rotate((hs(1394 + i) - 0.5) * 0.45);
-          fillRoundRect(ctx, -bw / 2, -bh / 2, bw, bh, 1.6, 'rgba(24, 22, 30, 0.5)', 'rgba(0, 0, 0, 0.62)', 0.85);
-          ctx.fillStyle = 'rgba(255, 176, 110, 0.16)';
-          ctx.fillRect(-bw / 2 + 1, -bh / 2 + 0.8, bw - 2, 1);
+          fillRoundRect(ctx, -bw / 2, -bh / 2, bw, bh, 1.6, 'rgba(28, 25, 34, 0.52)', 'rgba(0, 0, 0, 0.6)', 0.85);
+          ctx.fillStyle = 'rgba(198, 178, 176, 0.10)';
+          ctx.fillRect(-bw / 2 + 1, -bh / 2 + 0.8, bw - 2, 0.9);
+          ctx.fillStyle = 'rgba(4, 3, 6, 0.34)';
+          for (let q = 0; q < 2; q++) {
+            ctx.beginPath();
+            ctx.arc(-bw * 0.2 + q * bw * 0.35, -bh * 0.15 + q * 1.4, 0.55 + hs(1400 + i * 3 + q) * 0.45, 0, TAU);
+            ctx.fill();
+          }
           ctx.restore();
         }
-        for (let i = 0; i < 4; i++) {
-          ctx.fillStyle = i % 2 ? 'rgba(118, 108, 120, 0.28)' : 'rgba(8, 6, 12, 0.5)';
-          ctx.beginPath(); ctx.ellipse(px + 6 + hs(410 + i) * (T - 12), py + 6 + hs(420 + i) * (T - 12), 4.5 + hs(430 + i) * 5, 2.2 + hs(440 + i) * 2.2, hs(450 + i) * 3, 0, TAU); ctx.fill();
+        // Пепельные наносы: мягкие неровные пятна
+        for (let i = 0; i < 3; i++) {
+          const ax = px + 7 + hs(1410 + i) * (T - 14), ay = py + 8 + hs(1420 + i) * (T - 16);
+          fillPolygon(ctx, blobPts(ax, ay, 5.2 + hs(1430 + i) * 3.4, 2.4 + hs(1440 + i) * 1.4, (hs(1450 + i) - 0.5) * 1.2, 4600 + i * 17, 8),
+            i % 2 ? 'rgba(120, 110, 116, 0.24)' : 'rgba(86, 78, 86, 0.32)', null);
         }
-        const ex0 = px + 4 + hs(460) * 8, ey0 = py + 4 + hs(461) * 7;
-        const ex1 = ex0 + 5 + hs(462) * 5, ey1 = ey0 + 4 + hs(463) * 4;
-        const ex2 = ex1 + 2 + hs(464) * 7, ey2 = ey1 + 5 + hs(465) * 6;
-        const ex3 = px + 9 + hs(1395) * 5, ey3 = py + 8 + hs(1396) * 5;
-        ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-        ctx.strokeStyle = 'rgba(4, 4, 8, 0.82)'; ctx.lineWidth = 2.6;
-        ctx.beginPath(); ctx.moveTo(ex0, ey0); ctx.lineTo(ex1, ey1); ctx.lineTo(ex2, ey2);
-        ctx.moveTo(ex1, ey1); ctx.lineTo(ex3, ey3); ctx.moveTo(ex2, ey2); ctx.lineTo(ex2 + 3, ey2 - 4);
-        ctx.stroke();
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        const eg = ctx.createRadialGradient((ex0 + ex2) / 2, (ey0 + ey2) / 2, 0, (ex0 + ex2) / 2, (ey0 + ey2) / 2, 15);
-        eg.addColorStop(0, 'rgba(255, 120, 40, 0.34)'); eg.addColorStop(1, 'rgba(255, 80, 20, 0)');
-        ctx.fillStyle = eg; ctx.fillRect(px - 2, py - 2, T + 4, T + 4);
-        ctx.strokeStyle = 'rgba(255, 156, 64, 0.92)'; ctx.lineWidth = 1.15;
-        ctx.beginPath(); ctx.moveTo(ex0, ey0); ctx.lineTo(ex1, ey1); ctx.lineTo(ex2, ey2);
-        ctx.moveTo(ex1, ey1); ctx.lineTo(ex3, ey3); ctx.moveTo(ex2, ey2); ctx.lineTo(ex2 + 3, ey2 - 4);
-        ctx.stroke();
+        // Остывшая лавовая корка: тёмное пятно с едва тёплой серединой
+        const lx = px + 9 + hs(460) * (T - 18), ly = py + 10 + hs(461) * (T - 20);
+        const lrx = 4.2 + hs(462) * 2.8, lry = 2.2 + hs(463) * 1.4, lrot = (hs(464) - 0.5) * 1.4;
+        fillPolygon(ctx, blobPts(lx + 0.5, ly + 0.6, lrx, lry, lrot, 4650, 8), 'rgba(8, 5, 8, 0.55)', null);
+        fillPolygon(ctx, blobPts(lx, ly, lrx, lry, lrot, 4650, 8), 'rgba(36, 28, 30, 0.86)', 'rgba(68, 54, 48, 0.55)', 0.6);
+        fillPolygon(ctx, blobPts(lx - 0.4, ly - 0.3, lrx * 0.48, lry * 0.42, lrot, 4660, 6), 'rgba(236, 102, 42, ' + (0.24 + hs(466) * 0.14).toFixed(3) + ')', null);
+        // Серные крупинки и мелкие поры пемзы
         for (let i = 0; i < 4; i++) {
-          const fx = px + 5 + hs(470 + i) * (T - 10), fy = py + 5 + hs(472 + i) * (T - 10);
-          ctx.fillStyle = 'rgba(255, 176, 74, ' + (0.5 + hs(474 + i) * 0.4).toFixed(3) + ')';
-          ctx.beginPath(); ctx.arc(fx, fy, 1.15, 0, TAU); ctx.fill();
+          const sxq = px + 6 + hs(470 + i) * (T - 12), syq = py + 6 + hs(472 + i) * (T - 12);
+          ctx.fillStyle = 'rgba(214, 188, 92, ' + (0.32 + hs(474 + i) * 0.22).toFixed(3) + ')';
+          ctx.beginPath(); ctx.arc(sxq, syq, 0.55 + hs(476 + i) * 0.4, 0, TAU); ctx.fill();
         }
-        ctx.restore();
         for (let i = 0; i < 5; i++) {
-          ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
-          ctx.beginPath(); ctx.arc(px + 5 + hs(1397 + i) * (T - 10), py + 5 + hs(1398 + i) * (T - 10), 0.8 + hs(1399 + i) * 0.6, 0, TAU); ctx.fill();
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.4)';
+          ctx.beginPath(); ctx.arc(px + 5 + hs(1397 + i) * (T - 10), py + 5 + hs(1398 + i) * (T - 10), 0.65 + hs(1399 + i) * 0.55, 0, TAU); ctx.fill();
         }
       } else if (bi === BIOME_CRYSTAL) {
         // Минеральные пятна, сеть светящихся прожилок, друзы и гранёные блики слюды
@@ -13387,8 +13462,11 @@ class Renderer {
           const dx = px + 5 + hs(k) * (T - 10), dy = py + 5 + hs(k + 1) * (T - 10);
           const kind = (hs(k + 2) * 6) | 0;
           if (kind === 0) {
-            ctx.fillStyle = 'rgba(110, 146, 182, 0.42)'; ctx.beginPath(); ctx.ellipse(dx + 0.6, dy + 0.8, 3.0, 1.7, 0.2, 0, TAU); ctx.fill();
-            ctx.fillStyle = 'rgba(248, 252, 255, 0.92)'; ctx.beginPath(); ctx.ellipse(dx, dy, 3.0, 1.7, 0.2, 0, TAU); ctx.fill();
+            // Неровный снежный надув с тенью и бликом
+            const rot = (hs(k + 3) - 0.5) * 0.8;
+            fillPolygon(ctx, blobPts(dx + 0.8, dy + 0.9, 4.0, 2.1, rot, k + 60, 8), 'rgba(110, 146, 182, 0.34)', null);
+            fillPolygon(ctx, blobPts(dx, dy, 4.0, 2.1, rot, k + 60, 8), 'rgba(248, 252, 255, 0.9)', 'rgba(132, 170, 204, 0.34)', 0.45);
+            fillPolygon(ctx, blobPts(dx - 0.8, dy - 0.45, 1.9, 0.8, rot, k + 70, 6), 'rgba(255, 255, 255, 0.72)', null);
           } else if (kind === 1) {
             fillPolygon(ctx, [[dx, dy - 4.4], [dx + 1.8, dy + 0.8], [dx - 1.8, dy + 0.8]], 'rgba(206, 242, 255, 0.86)', 'rgba(110, 170, 210, 0.6)', 0.55);
             ctx.strokeStyle = 'rgba(255, 255, 255, 0.7)'; ctx.lineWidth = 0.55; ctx.beginPath(); ctx.moveTo(dx, dy - 3.8); ctx.lineTo(dx - 0.7, dy + 0.2); ctx.stroke();
@@ -13398,17 +13476,23 @@ class Renderer {
             ctx.moveTo(dx, dy); ctx.lineTo(dx - 1.8, dy - 4.0); ctx.moveTo(dx, dy); ctx.lineTo(dx + 0.6, dy - 5.0); ctx.moveTo(dx, dy); ctx.lineTo(dx + 2.3, dy - 3.2);
             ctx.stroke();
           } else if (kind === 3) {
-            ctx.fillStyle = 'rgba(86, 120, 156, 0.45)'; ctx.beginPath(); ctx.ellipse(dx + 0.6, dy + 0.6, 2.3, 1.4, 0.4, 0, TAU); ctx.fill();
-            ctx.fillStyle = 'rgba(182, 216, 240, 0.84)'; ctx.beginPath(); ctx.ellipse(dx, dy, 2.3, 1.4, 0.4, 0, TAU); ctx.fill();
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.82)'; ctx.beginPath(); ctx.ellipse(dx - 0.5, dy - 0.5, 1.6, 0.8, 0.4, 0, TAU); ctx.fill();
+            // Пара угловатых ледышек-обломков вместо овалов
+            for (let q = 0; q < 2; q++) {
+              const ox = dx + (q - 0.5) * 3.2, oy = dy + (q % 2) * 1.2;
+              const pts = [[ox - 1.8, oy + 0.8], [ox - 0.7, oy - 1.0], [ox + 0.9, oy - 1.2], [ox + 1.9, oy + 0.1], [ox + 1.0, oy + 1.1], [ox - 0.8, oy + 1.2]];
+              fillPolygon(ctx, pts.map(p => [p[0] + 0.4, p[1] + 0.5]), 'rgba(86, 120, 156, 0.36)', null);
+              fillPolygon(ctx, pts, q ? 'rgba(184, 218, 242, 0.88)' : 'rgba(214, 238, 252, 0.9)', 'rgba(110, 150, 186, 0.5)', 0.4);
+              fillPolygon(ctx, [[ox - 1.1, oy - 0.45], [ox + 0.5, oy - 0.95], [ox + 1.1, oy - 0.2], [ox - 0.2, oy + 0.05]], 'rgba(255, 255, 255, 0.66)', null);
+            }
           } else if (kind === 4) {
             ctx.fillStyle = 'rgba(255, 255, 255, ' + (0.55 + hs(k + 3) * 0.35).toFixed(3) + ')';
             drawStarShape(ctx, dx, dy, 1.5 + hs(k + 4) * 0.6, 0.42, 4, hs(k + 5) * 3, ctx.fillStyle, null);
           } else {
-            ctx.fillStyle = 'rgba(120, 158, 192, 0.5)';
-            ctx.beginPath(); ctx.ellipse(dx, dy, 2.6, 1.3, -0.3, 0, TAU); ctx.fill();
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.86)';
-            ctx.beginPath(); ctx.ellipse(dx - 0.3, dy - 0.4, 2.0, 1.0, -0.3, 0, TAU); ctx.fill();
+            // Замёрзший угловатый камешек со снежной шапкой
+            const pts = [[dx - 2.2, dy + 1.0], [dx - 1.2, dy - 1.1], [dx + 0.8, dy - 1.4], [dx + 2.3, dy - 0.1], [dx + 1.2, dy + 1.2], [dx - 0.9, dy + 1.3]];
+            fillPolygon(ctx, pts.map(p => [p[0] + 0.5, p[1] + 0.6]), 'rgba(86, 118, 152, 0.38)', null);
+            fillPolygon(ctx, pts, 'rgba(150, 188, 218, 0.88)', 'rgba(70, 106, 140, 0.5)', 0.45);
+            fillPolygon(ctx, [[dx - 1.5, dy - 0.7], [dx + 0.4, dy - 1.2], [dx + 1.4, dy - 0.3], [dx + 0.1, dy - 0.1], [dx - 1.0, dy + 0.1]], 'rgba(244, 250, 255, 0.88)', null);
           }
         }
       } else if (bi === BIOME_AUTUMN) {
@@ -13446,37 +13530,54 @@ class Renderer {
           }
         }
       } else if (bi === BIOME_VOLCANIC) {
+        // Базальтовые камешки, пепел, сера и остывшая лавовая корка — без оранжевых линий-«царапин».
         for (let i = 0; i < nDecals; i++) {
           const k = 1601 + i * 9;
           const dx = px + 4 + hs(k) * (T - 8), dy = py + 4 + hs(k + 1) * (T - 8);
           const kind = (hs(k + 2) * 6) | 0;
           if (kind === 0) {
-            ctx.fillStyle = 'rgba(0, 0, 0, 0.5)'; ctx.beginPath(); ctx.ellipse(dx + 0.4, dy + 0.6, 2.1, 1.2, 0.3, 0, TAU); ctx.fill();
-            ctx.fillStyle = '#3a343c'; ctx.beginPath(); ctx.ellipse(dx, dy, 2.1, 1.2, 0.3, 0, TAU); ctx.fill();
-            ctx.fillStyle = 'rgba(255, 150, 70, ' + (0.5 + hs(k + 3) * 0.3).toFixed(3) + ')';
-            ctx.beginPath(); ctx.arc(dx + 0.5, dy - 0.2, 0.55, 0, TAU); ctx.fill();
+            // Угловатый кусок пемзы с порами и крошечным тлеющим угольком
+            const pts = [[dx - 2.3, dy + 0.9], [dx - 1.3, dy - 1.2], [dx + 0.8, dy - 1.5], [dx + 2.3, dy + 0.2], [dx + 1.1, dy + 1.4], [dx - 0.9, dy + 1.5]];
+            fillPolygon(ctx, pts.map(p => [p[0] + 0.4, p[1] + 0.5]), 'rgba(0, 0, 0, 0.46)', null);
+            fillPolygon(ctx, pts, 'rgba(64, 56, 62, 0.9)', 'rgba(18, 14, 18, 0.6)', 0.5);
+            ctx.fillStyle = 'rgba(8, 6, 9, 0.7)';
+            for (let q = 0; q < 3; q++) { ctx.beginPath(); ctx.arc(dx - 0.9 + q * 0.8, dy - 0.3 + (q % 2) * 0.6, 0.38, 0, TAU); ctx.fill(); }
+            ctx.fillStyle = 'rgba(244, 118, 48, ' + (0.4 + hs(k + 3) * 0.25).toFixed(3) + ')';
+            ctx.beginPath(); ctx.arc(dx + 0.4, dy + 0.1, 0.55, 0, TAU); ctx.fill();
           } else if (kind === 1) {
-            ctx.fillStyle = 'rgba(122, 114, 126, 0.36)';
-            ctx.beginPath(); ctx.ellipse(dx, dy, 3.2, 1.9, hs(k + 3) * 2, 0, TAU); ctx.fill();
-            ctx.fillStyle = 'rgba(44, 40, 48, 0.45)';
-            ctx.beginPath(); ctx.ellipse(dx + 0.8, dy + 0.5, 1.8, 1.0, hs(k + 3) * 2, 0, TAU); ctx.fill();
+            // Пепельный нанос неровной формы
+            fillPolygon(ctx, blobPts(dx, dy, 4.2, 2.2, hs(k + 3) * 1.6, k + 80, 8), 'rgba(122, 112, 118, 0.34)', null);
+            fillPolygon(ctx, blobPts(dx - 0.5, dy - 0.4, 2.0, 0.9, hs(k + 3) * 1.6, k + 90, 6), 'rgba(170, 158, 162, 0.26)', null);
           } else if (kind === 2) {
-            ctx.fillStyle = 'rgba(222, 198, 92, 0.78)';
-            fillPolygon(ctx, [[dx, dy - 3.0], [dx + 1.5, dy + 0.8], [dx - 1.4, dy + 0.8]], 'rgba(222, 198, 92, 0.78)', 'rgba(96, 76, 24, 0.5)', 0.5);
-            ctx.fillStyle = 'rgba(255, 242, 184, 0.6)'; ctx.beginPath(); ctx.arc(dx - 0.4, dy - 0.4, 0.4, 0, TAU); ctx.fill();
+            // Серная крупа: горстка мелких крупинок
+            for (let q = 0; q < 3; q++) {
+              const ox = dx + (q - 1) * 1.7, oy = dy + (q % 2) * 1.0;
+              ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+              ctx.beginPath(); ctx.moveTo(ox - 1.3, oy + 0.8); ctx.lineTo(ox + 1.4, oy + 0.9); ctx.lineTo(ox + 0.1, oy - 0.6); ctx.closePath(); ctx.fill();
+              ctx.fillStyle = q === 1 ? 'rgba(226, 200, 98, 0.82)' : 'rgba(190, 160, 70, 0.78)';
+              ctx.beginPath(); ctx.moveTo(ox - 1.0, oy + 0.5); ctx.lineTo(ox + 1.1, oy + 0.6); ctx.lineTo(ox + 0.1, oy - 0.8); ctx.closePath(); ctx.fill();
+            }
           } else if (kind === 3) {
-            ctx.strokeStyle = 'rgba(28, 20, 18, 0.85)'; ctx.lineWidth = 1.1; ctx.lineCap = 'round';
-            ctx.beginPath(); ctx.moveTo(dx - 2.2, dy + 1.0); ctx.lineTo(dx + 2.0, dy - 1.2); ctx.stroke();
-            ctx.strokeStyle = 'rgba(255, 132, 48, ' + (0.55 + hs(k + 3) * 0.3).toFixed(3) + ')'; ctx.lineWidth = 0.6;
-            ctx.beginPath(); ctx.moveTo(dx - 1.4, dy + 0.3); ctx.lineTo(dx + 1.2, dy - 0.9); ctx.stroke();
+            // Пара тёмных базальтовых камешков
+            for (let q = 0; q < 2; q++) {
+              const ox = dx + (q - 0.5) * 3.0, oy = dy + (q % 2) * 1.1;
+              const pts = [[ox - 1.8, oy + 0.8], [ox - 0.8, oy - 1.0], [ox + 0.9, oy - 1.2], [ox + 1.9, oy + 0.1], [ox + 0.8, oy + 1.1], [ox - 0.7, oy + 1.2]];
+              fillPolygon(ctx, pts.map(p => [p[0] + 0.4, p[1] + 0.5]), 'rgba(0, 0, 0, 0.42)', null);
+              fillPolygon(ctx, pts, q ? 'rgba(58, 50, 58, 0.9)' : 'rgba(78, 68, 72, 0.9)', 'rgba(12, 9, 12, 0.55)', 0.45);
+              fillPolygon(ctx, [[ox - 1.2, oy - 0.5], [ox + 0.4, oy - 0.95], [ox + 1.1, oy - 0.1], [ox - 0.2, oy + 0.05]], 'rgba(176, 160, 160, 0.26)', null);
+            }
           } else if (kind === 4) {
-            ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
-            for (let q = 0; q < 3; q++) { ctx.beginPath(); ctx.arc(dx + (q - 1) * 1.2, dy + (q % 2) * 0.9, 0.75 + hs(k + 3 + q) * 0.4, 0, TAU); ctx.fill(); }
-            ctx.fillStyle = 'rgba(255, 140, 55, ' + (0.42 + hs(k + 4) * 0.3).toFixed(3) + ')';
-            ctx.beginPath(); ctx.arc(dx, dy, 0.75, 0, TAU); ctx.fill();
+            // Остывшая лавовая корка с едва тёплой сердцевиной
+            fillPolygon(ctx, blobPts(dx + 0.4, dy + 0.5, 3.8, 2.0, hs(k + 3) * 1.4, k + 100, 8), 'rgba(0, 0, 0, 0.42)', null);
+            fillPolygon(ctx, blobPts(dx, dy, 3.8, 2.0, hs(k + 3) * 1.4, k + 100, 8), 'rgba(28, 21, 23, 0.9)', 'rgba(62, 48, 44, 0.55)', 0.45);
+            fillPolygon(ctx, blobPts(dx - 0.2, dy - 0.2, 1.7, 0.9, hs(k + 3) * 1.4, k + 110, 6), 'rgba(232, 102, 44, ' + (0.3 + hs(k + 4) * 0.22).toFixed(3) + ')', null);
           } else {
-            ctx.strokeStyle = 'rgba(255, 132, 50, ' + (0.5 + hs(k + 3) * 0.3).toFixed(3) + ')'; ctx.lineWidth = 0.75; ctx.lineCap = 'round';
-            ctx.beginPath(); ctx.moveTo(dx - 2.2, dy); ctx.lineTo(dx, dy - 0.8); ctx.lineTo(dx + 2.2, dy + 1.0); ctx.stroke();
+            // Осколки вулканического стекла
+            for (let q = 0; q < 2; q++) {
+              const ox = dx + (q - 0.5) * 2.8, oy = dy + (q % 2) * 1.2;
+              fillPolygon(ctx, [[ox - 1.0, oy + 1.1], [ox - 0.2, oy - 2.4], [ox + 1.5, oy + 0.6]], 'rgba(14, 10, 14, 0.9)', 'rgba(4, 3, 6, 0.7)', 0.5);
+              fillPolygon(ctx, [[ox - 0.1, oy - 2.0], [ox + 0.7, oy - 0.3], [ox + 0.1, oy + 0.5]], 'rgba(160, 150, 160, 0.32)', null);
+            }
           }
         }
       } else if (bi === BIOME_CRYSTAL) {
@@ -13593,31 +13694,58 @@ class Renderer {
       }
 
       // Наземные папоротники и низкие вайи: оживляют плиты и убирают «лысый» вид островов.
-      const FERN_COLS = [
-        ['rgba(24, 72, 44, 0.95)', 'rgba(58, 130, 72, 0.94)', 'rgba(126, 198, 104, 0.94)'], // умеренный
-        ['rgba(74, 112, 136, 0.95)', 'rgba(148, 194, 216, 0.94)', 'rgba(228, 248, 255, 0.95)'], // снежный (заиндевелые)
-        ['rgba(108, 60, 26, 0.95)', 'rgba(176, 110, 42, 0.94)', 'rgba(238, 180, 82, 0.95)'], // осенний
-        ['rgba(38, 24, 22, 0.95)', 'rgba(86, 48, 36, 0.92)', 'rgba(152, 74, 38, 0.92)'], // вулканический
-        ['rgba(16, 68, 82, 0.95)', 'rgba(42, 136, 150, 0.94)', 'rgba(148, 232, 238, 0.95)'], // кристаллический
-        ['rgba(16, 74, 32, 0.95)', 'rgba(44, 136, 56, 0.95)', 'rgba(120, 204, 96, 0.95)'], // джунгли
-        ['rgba(38, 26, 66, 0.95)', 'rgba(78, 54, 124, 0.92)', 'rgba(138, 100, 194, 0.9)'] // пустота
-      ][bi] || ['rgba(24, 72, 44, 0.95)', 'rgba(58, 130, 72, 0.94)', 'rgba(126, 198, 104, 0.94)'];
-      const fernChance = [0.5, 0.26, 0.34, 0.2, 0.28, 0.58, 0.2][bi] || 0.3;
+      const FERN_COLS = BIOME_FERN_COLS[bi] || BIOME_FERN_COLS[0];
+      const fernChance = [0.72, 0.42, 0.55, 0.34, 0.46, 0.84, 0.36][bi] || 0.4;
       if (hs(1700) < fernChance) {
-        const fcx = px + 7 + hs(1701) * (T - 14), fcy = py + 8 + hs(1702) * (T - 14);
-        ctx.fillStyle = 'rgba(5, 12, 14, 0.26)';
-        ctx.beginPath(); ctx.ellipse(fcx + 0.5, fcy + 1.4, 4.6, 1.7, 0, 0, TAU); ctx.fill();
-        const fcount = 2 + ((hs(1703) * 2) | 0);
+        const fcx = px + 8 + hs(1701) * (T - 16), fcy = py + 9 + hs(1702) * (T - 16);
+        // Тень-подложка и крупная розетка из 3–4 вай, хорошо читаемая на плите
+        fillPolygon(ctx, blobPts(fcx + 0.4, fcy + 1.2, 6.4, 2.1, 0, 1740, 8), 'rgba(4, 12, 12, 0.32)', null);
+        const fcount = 3 + ((hs(1703) * 2) | 0);
         for (let fi = 0; fi < fcount; fi++) {
-          const fa = -Math.PI * 0.5 + (fi - (fcount - 1) / 2) * 0.56 + (hs(1704 + fi) - 0.5) * 0.28;
-          const fl = (6.4 + hs(1710 + fi) * 4.4) + (bi === BIOME_JUNGLE ? 1.6 : 0) - (bi === BIOME_VOLCANIC ? 1.0 : 0);
-          drawFernFrond(ctx, fcx + (fi - (fcount - 1) / 2) * 1.1, fcy + 1.0, fl, fa, FERN_COLS, 0.18, 0.94);
+          const fa = -Math.PI * 0.5 + (fi - (fcount - 1) / 2) * 0.52 + (hs(1704 + fi) - 0.5) * 0.24;
+          const fl = (9.6 + hs(1710 + fi) * 5.2) + (bi === BIOME_JUNGLE ? 2.4 : 0) - (bi === BIOME_VOLCANIC ? 1.2 : 0);
+          drawFernFrond(ctx, fcx + (fi - (fcount - 1) / 2) * 1.25, fcy + 1.0, fl, fa, FERN_COLS, 0.22, 0.98);
         }
       }
-      const fern2 = [0.34, 0.16, 0.22, 0.12, 0.16, 0.42, 0.12][bi] || 0.18;
-      if (hs(1720) < fern2 && Math.abs(hs(1721) * (T - 12) + 6 - (px + 7 + hs(1701) * (T - 14) - px)) > 8) {
+      const fern2 = [0.52, 0.28, 0.42, 0.22, 0.32, 0.64, 0.24][bi] || 0.26;
+      if (hs(1720) < fern2 && Math.abs(hs(1721) * (T - 12) + 6 - (7 + hs(1701) * (T - 16))) > 7) {
         const f2x = px + 6 + hs(1721) * (T - 12), f2y = py + 7 + hs(1722) * (T - 12);
-        drawFernFrond(ctx, f2x, f2y, 5.2 + hs(1723) * 3.6, -Math.PI * 0.5 + (hs(1724) - 0.5) * 0.7, FERN_COLS, 0.14, 0.88);
+        const f2c = 1 + ((hs(1725) * 2) | 0);
+        for (let fi = 0; fi < f2c; fi++) {
+          const ang = -Math.PI * 0.5 + (fi - (f2c - 1) / 2) * 0.6 + (hs(1724 + fi) - 0.5) * 0.25;
+          drawFernFrond(ctx, f2x, f2y, 8.2 + hs(1723 + fi) * 4.4, ang, FERN_COLS, 0.2, 0.94);
+        }
+      }
+
+      // Травяные пучки по краям островов — помимо свисающих лиан, вдоль кромок над бездной.
+      const EDGE_GRASS_COLS = [
+        ['rgba(14, 42, 28, 0.92)', 'rgba(48, 116, 66, 0.95)', 'rgba(132, 204, 110, 0.95)', 'rgba(6, 16, 10, 0.28)', 'rgba(224, 238, 172, 0.86)'],
+        ['rgba(58, 92, 116, 0.92)', 'rgba(128, 176, 204, 0.94)', 'rgba(220, 244, 255, 0.95)', 'rgba(20, 36, 52, 0.22)', 'rgba(240, 252, 255, 0.92)'],
+        ['rgba(86, 46, 20, 0.92)', 'rgba(158, 96, 38, 0.94)', 'rgba(230, 170, 78, 0.95)', 'rgba(20, 12, 6, 0.28)', 'rgba(250, 222, 156, 0.86)'],
+        ['rgba(24, 14, 12, 0.92)', 'rgba(68, 38, 28, 0.92)', 'rgba(136, 64, 34, 0.9)', 'rgba(4, 2, 4, 0.3)', 'rgba(238, 122, 58, 0.62)'],
+        ['rgba(10, 46, 58, 0.92)', 'rgba(34, 116, 134, 0.94)', 'rgba(132, 224, 234, 0.94)', 'rgba(4, 16, 22, 0.26)', 'rgba(214, 250, 255, 0.86)'],
+        ['rgba(10, 54, 24, 0.92)', 'rgba(38, 124, 52, 0.95)', 'rgba(116, 202, 92, 0.95)', 'rgba(4, 18, 8, 0.3)', 'rgba(240, 242, 160, 0.86)'],
+        ['rgba(28, 18, 50, 0.92)', 'rgba(66, 44, 110, 0.92)', 'rgba(128, 92, 184, 0.9)', 'rgba(4, 2, 10, 0.32)', 'rgba(198, 162, 236, 0.72)']
+      ][bi] || ['rgba(14, 42, 28, 0.92)', 'rgba(48, 116, 66, 0.95)', 'rgba(132, 204, 110, 0.95)', 'rgba(6, 16, 10, 0.28)', 'rgba(224, 238, 172, 0.86)'];
+      const grassChance = [0.8, 0.42, 0.6, 0.3, 0.46, 0.88, 0.34][bi] || 0.5;
+      const grassK = bi === BIOME_JUNGLE ? 1.22 : ((bi === BIOME_VOLCANIC || bi === BIOME_SNOW) ? 0.86 : 1);
+      if (!nS && hs(1800) < grassChance) {
+        const gn = 2 + ((hs(1801) * 3) | 0);
+        for (let gi = 0; gi < gn; gi++) {
+          const gx = px + 4 + hs(1802 + gi * 6) * (T - 8);
+          const gy = py + T - 1.8 + hs(1803 + gi * 6) * 1.2;
+          drawGrassTuft(ctx, gx, gy, (5.0 + hs(1804 + gi * 6) * 4.2) * grassK, EDGE_GRASS_COLS,
+            (hs(1805 + gi * 6) - 0.5) * 0.75, 1806 + gi * 6);
+        }
+      }
+      if (!nW && hs(1810) < grassChance * 0.55) {
+        drawGrassTuft(ctx, px + 1.4, py + 6 + hs(1811) * (T - 12), (4.6 + hs(1812) * 3.2) * grassK, EDGE_GRASS_COLS, -0.8 - hs(1813) * 0.4, 1814);
+      }
+      if (!nE && hs(1820) < grassChance * 0.55) {
+        drawGrassTuft(ctx, px + T - 1.4, py + 6 + hs(1821) * (T - 12), (4.6 + hs(1822) * 3.2) * grassK, EDGE_GRASS_COLS, 0.8 + hs(1823) * 0.4, 1824);
+      }
+      if (!nN && hs(1830) < grassChance * 0.35) {
+        drawGrassTuft(ctx, px + 5 + hs(1831) * (T - 10), py + 1.8, (4.2 + hs(1832) * 2.6) * grassK, EDGE_GRASS_COLS, (hs(1833) - 0.5) * 0.6, 1834);
       }
 
       // Лёгкая тень под плитой у внутренних тайлов
@@ -15228,13 +15356,13 @@ Object.assign(Renderer.prototype, {
     // Мягкая тень у подножия
     ctx.fillStyle = 'rgba(3, 9, 16, 0.36)';
     ctx.beginPath();
-    ctx.ellipse(x + 1.6, y + 1, (tr.kind === 'elder' ? 9.2 : 7.5) * s, (tr.kind === 'elder' ? 3.3 : 2.9) * s, 0, 0, TAU);
+    ctx.ellipse(x + 1.6, y + 1, (tr.kind === 'elder' ? 9.2 : ((tr.kind === 'pine' || tr.kind === 'fern') ? 8.7 : 7.5)) * s, (tr.kind === 'elder' ? 3.3 : ((tr.kind === 'pine' || tr.kind === 'fern') ? 3.1 : 2.9)) * s, 0, 0, TAU);
     ctx.fill();
     ctx.translate(x, y);
 
     const bi = tr.biome || 0;
     if (tr.kind === 'pine') {
-      const h = 21 * s, w = 6.3 * s;
+      const h = 22 * s, w = 8.4 * s;
       // ствол
       ctx.fillStyle = bi === BIOME_SNOW ? '#5a4a3c' : '#46331f';
       ctx.fillRect(-1.25 * s, -h * 0.3, 2.5 * s, h * 0.32);
@@ -15255,56 +15383,151 @@ Object.assign(Renderer.prototype, {
         ['#155238', '#1e6a48', '#2a8658'], // джунгли
         ['#2a1f4a', '#392a60', '#4b3a7c']  // пустотный
       ][bi] || ['#164640', '#1d564c', '#27695b'];
+      // Пышная ель: пять перекрывающихся широких ярусов с зубчатыми «лапами» и густой хвоей.
       const tiers = [
-        { y: -h * 0.12, hw: w, hh: h * 0.46, col: pineCols[0] },
-        { y: -h * 0.42, hw: w * 0.8, hh: h * 0.42, col: pineCols[1] },
-        { y: -h * 0.7, hw: w * 0.56, hh: h * 0.38, col: pineCols[2] }
+        { y: -h * 0.08, hw: w * 1.04, hh: h * 0.30, col: pineCols[0] },
+        { y: -h * 0.26, hw: w * 0.96, hh: h * 0.32, col: pineCols[0] },
+        { y: -h * 0.45, hw: w * 0.82, hh: h * 0.33, col: pineCols[1] },
+        { y: -h * 0.64, hw: w * 0.66, hh: h * 0.32, col: pineCols[1] },
+        { y: -h * 0.82, hw: w * 0.46, hh: h * 0.29, col: pineCols[2] }
       ];
       for (let ti = 0; ti < tiers.length; ti++) {
         const q = tiers[ti];
-        const ox = (sway * (0.45 + (-q.y / h) * 1.2) + sway2 * 0.35) * 1.15;
+        const ox = (sway * (0.45 + (-q.y / h) * 1.15) + sway2 * 0.35) * 1.15 + (ti % 2 ? 0.22 : -0.18) * s;
+        const topY = q.y - q.hh, baseY = q.y;
+        const pts = [
+          [ox, topY],
+          [ox + q.hw * 0.30, topY + q.hh * 0.34],
+          [ox + q.hw * 0.62, topY + q.hh * 0.62],
+          [ox + q.hw * 0.98, baseY - q.hh * 0.04],
+          [ox + q.hw * 0.74, baseY + 0.8 * s],
+          [ox + q.hw * 0.52, baseY - q.hh * 0.10],
+          [ox + q.hw * 0.28, baseY + 0.9 * s],
+          [ox, baseY + 0.3 * s],
+          [ox - q.hw * 0.28, baseY + 0.9 * s],
+          [ox - q.hw * 0.52, baseY - q.hh * 0.10],
+          [ox - q.hw * 0.74, baseY + 0.8 * s],
+          [ox - q.hw * 0.98, baseY - q.hh * 0.04],
+          [ox - q.hw * 0.62, topY + q.hh * 0.62],
+          [ox - q.hw * 0.30, topY + q.hh * 0.34]
+        ];
+        fillPolygon(ctx, pts, q.col, 'rgba(5, 16, 16, 0.62)', 0.9);
+        // Светлая левая половина яруса для объёма
         fillPolygon(ctx, [
-          [ox, q.y - q.hh], [ox + q.hw, q.y], [ox + q.hw * 0.3, q.y + 0.6],
-          [ox - q.hw * 0.3, q.y + 0.6], [ox - q.hw, q.y]
-        ], q.col, 'rgba(5, 16, 16, 0.62)', 0.9);
-        // Тень под ярусом и штрихи хвои по краю
-        ctx.fillStyle = 'rgba(4, 14, 16, 0.22)';
+          [ox, topY], [ox - q.hw * 0.62, topY + q.hh * 0.62], [ox - q.hw * 0.98, baseY - q.hh * 0.04],
+          [ox - q.hw * 0.74, baseY + 0.8 * s], [ox - q.hw * 0.18, baseY - q.hh * 0.04]
+        ], 'rgba(255, 255, 255, 0.07)', null);
+        // Тень под ярусом
+        ctx.fillStyle = 'rgba(4, 14, 16, 0.24)';
         ctx.beginPath();
-        ctx.moveTo(ox - q.hw * 0.74, q.y - 0.2); ctx.lineTo(ox, q.y + 0.7); ctx.lineTo(ox + q.hw * 0.74, q.y - 0.2);
+        ctx.moveTo(ox - q.hw * 0.68, baseY + 0.2 * s); ctx.lineTo(ox, baseY + 1.0 * s); ctx.lineTo(ox + q.hw * 0.68, baseY + 0.2 * s);
+        ctx.lineTo(ox + q.hw * 0.44, baseY - 0.4 * s); ctx.lineTo(ox, baseY + 0.2 * s); ctx.lineTo(ox - q.hw * 0.44, baseY - 0.4 * s);
         ctx.closePath(); ctx.fill();
+        // Густая хвоя: мазки-иголки веером и торчащие иголки по нижней кромке
         ctx.strokeStyle = bi === BIOME_SNOW ? 'rgba(235, 248, 255, 0.42)' : 'rgba(170, 235, 200, 0.22)';
         ctx.lineWidth = 0.55; ctx.lineCap = 'round';
         ctx.beginPath();
-        for (let k = 0; k < 3; k++) {
-          const kk = 0.25 + k * 0.24;
-          ctx.moveTo(ox - q.hw * (1 - kk) * 0.86, q.y - q.hh * kk * 0.92 + 1.0);
-          ctx.lineTo(ox - q.hw * (1 - kk) * 0.62, q.y - q.hh * kk * 0.55 + 1.2);
-          ctx.moveTo(ox + q.hw * (1 - kk) * 0.82, q.y - q.hh * kk * 0.86 + 1.0);
-          ctx.lineTo(ox + q.hw * (1 - kk) * 0.58, q.y - q.hh * kk * 0.5 + 1.2);
+        for (let k = 0; k < 4; k++) {
+          const kk = 0.16 + k * 0.2;
+          const lx = ox - q.hw * (1 - kk) * 0.90, ly = topY + q.hh * (0.28 + kk * 0.72);
+          const rx = ox + q.hw * (1 - kk) * 0.88, ry = topY + q.hh * (0.28 + kk * 0.70);
+          ctx.moveTo(lx, ly); ctx.lineTo(lx + q.hw * 0.16 * (0.7 + kk * 0.3), ly + q.hh * 0.13);
+          ctx.moveTo(rx, ry); ctx.lineTo(rx - q.hw * 0.16 * (0.7 + kk * 0.3), ry + q.hh * 0.13);
+        }
+        for (let k = -2; k <= 2; k++) {
+          const bx = ox + q.hw * k * 0.26, by = baseY + (k % 2 ? 0.4 : -0.1) * s;
+          ctx.moveTo(bx, by);
+          ctx.lineTo(bx + k * 0.34 * s, by + (1.4 + (k & 1) * 0.5) * s);
         }
         ctx.stroke();
-        // светлая левая грань (цвет по биому)
+        // Светлая левая грань (цвет по биому)
         ctx.strokeStyle = bi === BIOME_SNOW ? 'rgba(230, 246, 255, 0.52)'
           : (bi === BIOME_VOLCANIC ? 'rgba(255, 150, 90, 0.24)'
             : (bi === BIOME_AUTUMN ? 'rgba(240, 220, 150, 0.34)'
               : (bi === BIOME_CRYSTAL ? 'rgba(170, 245, 255, 0.36)' : 'rgba(150, 225, 185, 0.32)')));
-        ctx.lineWidth = 0.9;
-        ctx.lineCap = 'round';
+        ctx.lineWidth = 0.9; ctx.lineCap = 'round';
         ctx.beginPath();
-        ctx.moveTo(ox - 0.3, q.y - q.hh + 1.2);
-        ctx.lineTo(ox - q.hw * 0.72, q.y - 0.9);
+        ctx.moveTo(ox - 0.3, topY + 1.2);
+        ctx.lineTo(ox - q.hw * 0.76, baseY - 0.9);
         ctx.stroke();
-        // снежная присыпка на макушке: в снежном биоме — у всех елей, иначе у каждой третьей
-        if ((bi === BIOME_SNOW || tr.seed % 3 === 0) && ti === tiers.length - 1) {
-          ctx.fillStyle = 'rgba(232, 246, 255, 0.8)';
+        // Снежная присыпка: на макушке (в снежном — у всех, иначе у каждой третьей) и на верхних лапах в снежном биоме
+        if (ti === tiers.length - 1 && (bi === BIOME_SNOW || tr.seed % 3 === 0)) {
+          ctx.fillStyle = 'rgba(232, 246, 255, 0.84)';
           ctx.beginPath();
-          ctx.moveTo(ox, q.y - q.hh);
-          ctx.lineTo(ox + q.hw * 0.36, q.y - q.hh * 0.42);
-          ctx.lineTo(ox - q.hw * 0.06, q.y - q.hh * 0.36);
-          ctx.lineTo(ox - q.hw * 0.36, q.y - q.hh * 0.5);
-          ctx.closePath();
-          ctx.fill();
+          ctx.moveTo(ox, topY);
+          ctx.lineTo(ox + q.hw * 0.44, topY + q.hh * 0.52);
+          ctx.lineTo(ox + q.hw * 0.08, topY + q.hh * 0.42);
+          ctx.lineTo(ox - q.hw * 0.16, topY + q.hh * 0.6);
+          ctx.lineTo(ox - q.hw * 0.44, topY + q.hh * 0.48);
+          ctx.closePath(); ctx.fill();
+        } else if (bi === BIOME_SNOW && ti === tiers.length - 2) {
+          ctx.fillStyle = 'rgba(232, 246, 255, 0.66)';
+          ctx.beginPath();
+          ctx.moveTo(ox, topY + q.hh * 0.05);
+          ctx.lineTo(ox + q.hw * 0.30, topY + q.hh * 0.46);
+          ctx.lineTo(ox - q.hw * 0.04, topY + q.hh * 0.38);
+          ctx.lineTo(ox - q.hw * 0.32, topY + q.hh * 0.44);
+          ctx.closePath(); ctx.fill();
         }
+      }
+    } else if (tr.kind === 'fern') {
+      // Древовидный папоротник: стройный ствол с рубцами и пышная розетка крупных вай, как крона ели.
+      const h = 14.5 * s;
+      const pal = BIOME_FERN_COLS[bi] || BIOME_FERN_COLS[0];
+      const topX = sway * 1.15 + sway2 * 0.25;
+      const topY = -h;
+      // Ствол и его светлая грань
+      const trunkCol = bi === BIOME_VOLCANIC ? '#2e1c16' : (bi === BIOME_SNOW ? '#4c423a' : (bi === BIOME_VOID ? '#2d2046' : '#4a3624'));
+      ctx.strokeStyle = 'rgba(6, 8, 10, 0.5)'; ctx.lineWidth = 3.1 * s; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(-0.8 * s, -h * 0.5, topX, topY); ctx.stroke();
+      ctx.strokeStyle = trunkCol; ctx.lineWidth = 2.1 * s;
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(-0.8 * s, -h * 0.5, topX, topY); ctx.stroke();
+      ctx.strokeStyle = 'rgba(230, 210, 170, 0.26)'; ctx.lineWidth = 0.7 * s;
+      ctx.beginPath(); ctx.moveTo(-0.6 * s, -1.2 * s); ctx.quadraticCurveTo(-1.4 * s, -h * 0.5, topX - 0.6 * s, topY); ctx.stroke();
+      // Рубцы от опавших вай и чешуйки
+      ctx.strokeStyle = 'rgba(16, 10, 8, 0.48)'; ctx.lineWidth = 0.55 * s;
+      ctx.beginPath();
+      for (let i = 1; i <= 5; i++) {
+        const q = i / 6, it = 1 - q;
+        const rx = 2 * it * q * (-0.8 * s) + q * q * topX;
+        const ry = -h * q;
+        ctx.moveTo(rx - 1.04 * s, ry); ctx.lineTo(rx + 1.06 * s, ry + 0.35 * s);
+      }
+      ctx.stroke();
+      // Поникшие старые вайи под кроной
+      drawFernFrond(ctx, topX - 0.4 * s, topY + 0.8 * s, 9.2 * s, Math.PI * 0.68, [pal[0], pal[0], pal[1]], 0.34, 0.86);
+      drawFernFrond(ctx, topX + 0.4 * s, topY + 0.8 * s, 8.8 * s, Math.PI * 0.32, [pal[0], pal[0], pal[1]], 0.34, 0.86);
+      // Основная розетка вай веером вверх и в стороны
+      const nF = 6 + (tr.seed % 3);
+      for (let i = 0; i < nF; i++) {
+        const q = (i + 0.5) / nF;
+        const ang = -Math.PI * 0.93 + q * Math.PI * 0.86 + Math.sin(time * 0.0015 + tr.ph + i) * 0.035;
+        const flen = (8.4 + 2.8 * Math.sin(q * Math.PI)) * s * (0.9 + ((tr.seed >> (i % 5)) & 1) * 0.14);
+        drawFernFrond(ctx, topX + (q - 0.5) * 1.1 * s, topY + 0.5 * s, flen, ang, pal, 0.25, 1);
+      }
+      // Молодые закрученные вайи-«улитки» в центре кроны
+      for (let fh = 0; fh < 2; fh++) {
+        const dir = fh ? 1 : -1;
+        const sz = (2.6 + (tr.seed % 3) * 0.35) * s;
+        const cx = topX + dir * sz * 0.8, cy = topY - sz * 0.7;
+        ctx.strokeStyle = pal[0]; ctx.lineWidth = 1.55 * s; ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(topX, topY + 0.5 * s);
+        ctx.quadraticCurveTo(topX + dir * sz * 0.15, topY - sz * 0.7, cx, cy);
+        ctx.stroke();
+        ctx.strokeStyle = pal[2]; ctx.lineWidth = 0.9 * s;
+        ctx.beginPath();
+        for (let q = 0; q <= 12; q++) {
+          const a = -0.5 + dir * (q / 12) * TAU * 1.35;
+          const rr = sz * 0.52 * (1 - q / 12 * 0.72);
+          const px2 = cx + Math.cos(a) * rr, py2 = cy + Math.sin(a) * rr;
+          if (q === 0) ctx.moveTo(px2, py2); else ctx.lineTo(px2, py2);
+        }
+        ctx.stroke();
+      }
+      // Снежная шапка на кроне в снежном биоме
+      if (bi === BIOME_SNOW) {
+        fillPolygon(ctx, [[topX, topY - 2.2 * s], [topX + 3.2 * s, topY + 0.6 * s], [topX, topY + 1.6 * s], [topX - 3.0 * s, topY + 0.4 * s]], 'rgba(236, 248, 255, 0.78)', null);
       }
     } else if (tr.kind === 'elder') {
       // Древнее дерево: мощный ствол с корнями, многоярусная крона, светящиеся руны и нити.
@@ -15529,9 +15752,14 @@ Object.assign(Renderer.prototype, {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+    const seenBush = new Set();
     for (const v of vines) {
       const lvs = v.leaves;
       if (!lvs || !lvs.length) continue;
+      // У пучка лиан общая розетка у основания — рисуем её один раз на точку крепления.
+      const bushKey = Math.round(v.x * 10) + ':' + Math.round(v.y * 10);
+      if (seenBush.has(bushKey)) continue;
+      seenBush.add(bushKey);
       const x = v.x, y = v.y;
       const c0 = lvs[0].col;
       const c1 = lvs[1 % lvs.length].col;
@@ -15561,8 +15789,9 @@ Object.assign(Renderer.prototype, {
       ctx.fillStyle = c2;
       ctx.beginPath(); ctx.ellipse(x - 2.2, y + 1.9, 2.3, 1.05, -0.5, 0, TAU); ctx.fill();
       // Папоротниковые вайи по бокам кустика — переход к свисающим лианам
-      drawFernFrond(ctx, x - 1.6, y - 1.2, 9.2, -Math.PI * 0.74 + wob * 0.08, [c2, c1, c0], 0.2, 0.9);
-      drawFernFrond(ctx, x + 1.8, y - 1.0, 8.2, -Math.PI * 0.26 - wob * 0.08, [c2, c1, c0], 0.2, 0.86);
+      drawFernFrond(ctx, x - 2.0, y - 1.2, 13.0, -Math.PI * 0.76 + wob * 0.08, [c2, c1, c0], 0.24, 0.96);
+      drawFernFrond(ctx, x + 0.2, y - 1.4, 12.0, -Math.PI * 0.5 + wob * 0.05, [c2, c1, c0], 0.22, 0.94);
+      drawFernFrond(ctx, x + 2.2, y - 1.0, 12.4, -Math.PI * 0.24 - wob * 0.08, [c2, c1, c0], 0.24, 0.92);
       // Пышный кустик над кромкой
       const blobs = [
         [x - 3.2, y - 4.2, 4.2, 2.7, -0.35, c1],
