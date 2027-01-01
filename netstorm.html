@@ -6471,6 +6471,14 @@ class Game {
       homeBiomes[f] = (el && ELEMENT_BIOME[el] !== undefined) ? ELEMENT_BIOME[el] : BIOME_TEMPERATE;
     }
     this.map.generate(s, { size: size.key, factions: FACTION_KEYS, enemies: this.aiFactions.length, classic: opts.classic === true, islandMin: finalOpts.islandMin, islandMax: finalOpts.islandMax, islandCount: finalOpts.islandCount, homeBiomes });
+    // Новая карта могла быть сгенерирована с тем же сидом/размером, но другими настройками
+    // (число/размер островов, стартовые стихии и биомы) — сбрасываем кэши рельефа и миникарты,
+    // иначе старые острова остаются на экране, а юниты и постройки оказываются «в воздухе».
+    if (this.renderer) {
+      this.renderer._staticCache = null;
+      this.renderer._treeLayer = null;
+      this.renderer._mmBase = null;
+    }
     this.effects.clear();
 
     const keys = FACTION_KEYS;
