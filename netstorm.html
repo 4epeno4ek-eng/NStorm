@@ -19862,6 +19862,59 @@ function drawUnitIcon(canvas, kind) {
     for (let i = 0; i < 3; i++) { ctx.rotate(pa + i * TAU / 3); ctx.strokeStyle = 'rgba(220,255,246,0.8)'; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -10); ctx.stroke(); }
     ctx.fillStyle = '#c7d9e8'; ctx.beginPath(); ctx.arc(0, 0, 3, 0, TAU); ctx.fill();
     ctx.restore();
+  } else if (kind === 'manowar') {
+    // Медуза (Man o' War): светящийся купол и щупальца
+    const el = ELEMENTS.rain;
+    const rg = ctx.createRadialGradient(0, -6, 1, 0, -6, 32);
+    rg.addColorStop(0, hexToRgba(el.light, 0.42)); rg.addColorStop(0.55, hexToRgba(el.color, 0.2)); rg.addColorStop(1, hexToRgba(el.color, 0));
+    ctx.fillStyle = rg; ctx.fillRect(-34, -36, 68, 68);
+    ctx.lineCap = 'round';
+    for (let i = -2; i <= 2; i++) {
+      const bx = i * 7;
+      ctx.strokeStyle = 'rgba(8, 20, 48, 0.78)'; ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.moveTo(bx, 4); ctx.bezierCurveTo(bx + i * 2, 14, bx - i * 2.2, 21, bx + i * 2.4, 31); ctx.stroke();
+      ctx.strokeStyle = i % 2 === 0 ? el.light : el.color; ctx.lineWidth = 2.6;
+      ctx.beginPath(); ctx.moveTo(bx, 4); ctx.bezierCurveTo(bx + i * 2, 14, bx - i * 2.2, 21, bx + i * 2.4, 31); ctx.stroke();
+    }
+    const dg = ctx.createLinearGradient(0, -28, 0, 8);
+    dg.addColorStop(0, '#f2fbff'); dg.addColorStop(0.32, el.light); dg.addColorStop(0.68, el.color); dg.addColorStop(1, el.mid);
+    ctx.beginPath();
+    ctx.moveTo(-24, 4);
+    ctx.quadraticCurveTo(-27, -20, 0, -28);
+    ctx.quadraticCurveTo(27, -20, 24, 4);
+    ctx.quadraticCurveTo(12, 10, 0, 4);
+    ctx.quadraticCurveTo(-12, 10, -24, 4);
+    ctx.closePath();
+    ctx.fillStyle = dg; ctx.fill();
+    ctx.strokeStyle = 'rgba(230, 246, 255, 0.85)'; ctx.lineWidth = 1.6; ctx.stroke();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.55)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(-18, -2); ctx.quadraticCurveTo(-14, -17, 0, -22); ctx.quadraticCurveTo(12, -18, 16, -6); ctx.stroke();
+    ctx.fillStyle = el.light;
+    ctx.beginPath(); ctx.arc(-8, -9, 2.2, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(8, -9, 2.2, 0, TAU); ctx.fill();
+    fillPolygon(ctx, [[0, -30], [4, -37], [0, -34], [-4, -37]], el.light, el.color, 0.9);
+  } else if (kind === 'whirligig') {
+    // Вертушка: центральный шар и лопасти винта
+    const el = ELEMENTS.sun;
+    const rg = ctx.createRadialGradient(0, 2, 1, 0, 2, 26);
+    rg.addColorStop(0, hexToRgba(el.color, 0.38)); rg.addColorStop(1, hexToRgba(el.color, 0));
+    ctx.fillStyle = rg; ctx.fillRect(-28, -26, 56, 56);
+    const rot = 0.35;
+    for (let i = 0; i < 4; i++) {
+      const a = rot + i * (TAU / 4);
+      ctx.save(); ctx.rotate(a);
+      const bg = ctx.createLinearGradient(0, 0, 0, -28);
+      bg.addColorStop(0, el.main); bg.addColorStop(1, el.light);
+      fillPolygon(ctx, [[-3, -4], [0, -29], [8, -14], [4, -3]], bg, ink, 1.4);
+      ctx.restore();
+    }
+    const cg = ctx.createRadialGradient(-3, -2, 1, 0, 2, 15);
+    cg.addColorStop(0, '#fffbe8'); cg.addColorStop(0.45, el.light); cg.addColorStop(0.85, el.color); cg.addColorStop(1, el.dark);
+    ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(0, 2, 13, 0, TAU); ctx.fill();
+    ctx.strokeStyle = ink; ctx.lineWidth = 1.8; ctx.stroke();
+    ctx.fillStyle = '#fff8d6'; ctx.beginPath(); ctx.arc(0, 2, 4.4, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.ellipse(0, 2, 18, 6, -0.3, 0, TAU); ctx.stroke();
   } else {
     ctx.fillStyle = '#8fa6c0';
     ctx.beginPath(); ctx.arc(0, 0, 20, 0, TAU); ctx.fill();
