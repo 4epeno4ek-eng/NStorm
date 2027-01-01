@@ -5184,9 +5184,9 @@ function airVisualLift(u) {
   if (!u || !u.isAir) return 0;
   const alt = (typeof u.airAltitude === 'number') ? Math.max(0, Math.min(1, u.airAltitude)) : 1;
   const base = {
-    air_balloon: 13, airship: 11, whirligig: 12, manowar: 11,
-    astral_ray: 11, gargoyle: 15, phantom: 12, ice_falcon: 11
-  }[u.kind] || 11;
+    air_balloon: 24, airship: 22, whirligig: 22, manowar: 23,
+    astral_ray: 22, gargoyle: 26, phantom: 24, ice_falcon: 21
+  }[u.kind] || 22;
   return base * alt;
 }
 
@@ -5281,11 +5281,14 @@ class Unit extends Entity {
   get isStasis() { return this.kind === 'snow_crawler' && this.game.time < (this.stasisUntil || 0); }
   get topAnchorY() {
     switch (this.kind) {
-      case 'air_balloon': return this.y - 62;
-      case 'airship': return this.y - 52;
-      case 'manowar': return this.y - 38;
-      case 'whirligig': return this.y - 29;
-      case 'gargoyle': return this.y - 30;
+      case 'air_balloon': return this.y - 74;
+      case 'airship': return this.y - 64;
+      case 'manowar': return this.y - 50;
+      case 'whirligig': return this.y - 41;
+      case 'gargoyle': return this.y - 54;
+      case 'phantom': return this.y - 38;
+      case 'astral_ray': return this.y - 40;
+      case 'ice_falcon': return this.y - 38;
       case 'bulf': return this.y - 43;
       default: return this.y - 26;
     }
@@ -18629,14 +18632,14 @@ Object.assign(Renderer.prototype, {
     if (u.kind === 'priest') return -38;
     if (u.isAir) {
       switch (u.kind) {
-        case 'air_balloon': return -66;
-        case 'airship': return -51;
-        case 'whirligig': return -27;
-        case 'manowar': return -37;
-        case 'astral_ray': return -44;
-        case 'gargoyle': return -44;
-        case 'phantom': return -40;
-        case 'ice_falcon': return -44;
+        case 'air_balloon': return -78;
+        case 'airship': return -66;
+        case 'whirligig': return -40;
+        case 'manowar': return -56;
+        case 'astral_ray': return -47;
+        case 'gargoyle': return -58;
+        case 'phantom': return -48;
+        case 'ice_falcon': return -53;
       }
     }
     if (u.carryingPriest) return u.kind === 'bulf' ? -52 : -46;
@@ -18651,8 +18654,13 @@ Object.assign(Renderer.prototype, {
     }
   },
 
-  /** Общая мягкая тень под воздушным юнитом: при подъёме светлее/шире, при снижении — темнее и ближе. */
+  /** Мягкая тень под воздушным юнитом только на тайлах острова; у земли меньше и плотнее, высоко — шире и прозрачнее. */
   drawAirUnitShadow(ctx, u, time) {
+    const map = this.game && this.game.map;
+    if (!map) return;
+    const tx = Math.floor(u.x / TILE), ty = Math.floor(u.y / TILE);
+    // Тени ложатся только на текстуры островов (и гейзеры), но не на бездну/мосты.
+    if (!map.inBounds(tx, ty) || !map.isLand(tx, ty)) return;
     const alt = (typeof u.airAltitude === 'number') ? clamp(u.airAltitude, 0, 1) : 1;
     const spec = {
       air_balloon: { rx: 12, ry: 4.0, oy: 11 },
@@ -18664,14 +18672,15 @@ Object.assign(Renderer.prototype, {
       phantom: { rx: 9, ry: 3.2, oy: 8 },
       ice_falcon: { rx: 8.5, ry: 3.0, oy: 8 }
     }[u.kind] || { rx: 10, ry: 3.4, oy: 9 };
-    const k = 1 + 0.18 * alt;
-    const a = 0.31 * (1 - 0.32 * alt);
-    const px = u.x, py = u.y + spec.oy + alt * 1.6;
+    // Высоко: тень меньше и прозрачнее; по мере снижения — растёт и становится плотнее.
+    const k = 1.12 - 0.42 * alt;
+    const a = 0.43 * (1 - 0.5 * alt);
+    const px = u.x, py = u.y + spec.oy + alt * 2.2;
+    const sprite = softGlowSprite('unitShadow', 2, 6, 14);
+    const w = spec.rx * k * 3.4, h = spec.ry * k * 3.4;
     ctx.save();
-    ctx.fillStyle = 'rgba(2, 6, 14, ' + (a * 0.42).toFixed(3) + ')';
-    ctx.beginPath(); ctx.ellipse(px, py + 0.6, spec.rx * k * 1.36, spec.ry * k * 1.45, 0, 0, TAU); ctx.fill();
-    ctx.fillStyle = 'rgba(2, 6, 14, ' + a.toFixed(3) + ')';
-    ctx.beginPath(); ctx.ellipse(px, py, spec.rx * k, spec.ry * k, 0, 0, TAU); ctx.fill();
+    ctx.globalAlpha = a;
+    ctx.drawImage(sprite, px - w / 2, py - h / 2, w, h);
     ctx.restore();
   },
 
