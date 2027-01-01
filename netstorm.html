@@ -18707,45 +18707,47 @@ Object.assign(Renderer.prototype, {
     }
   },
 
-  /** Промежуточные кадры поворота наземного юнита между двумя направлениями (без «бумажного» схлопывания). */
+  /** Промежуточные кадры поворота наземного юнита: один цельный силуэт без полупрозрачного наложения. */
   drawGroundUnitTurn(ctx, u, time, zoom, p) {
     const origView = u.viewDir, origFacing = u.facing;
     const sign = u.turnCw === false ? -1 : 1;
     const smooth = (x) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
-    const drawPose = (view, alpha, rot, tx, sc) => {
-      if (alpha <= 0.004) return;
+    const drawPose = (view, rot, tx, ty, sx, sy) => {
       u.viewDir = view;
       u.facing = view === 'left' ? -1 : (view === 'right' ? 1 : (origFacing || 1));
       ctx.save();
-      ctx.globalAlpha *= alpha;
       const cx = u.x, cy = u.y - 4;
-      ctx.translate(cx + tx, cy);
+      ctx.translate(cx + tx, cy + ty);
       if (rot) ctx.rotate(rot);
-      ctx.scale(sc, sc);
+      ctx.scale(sx, sy);
       ctx.translate(-cx, -cy);
       this.drawUnitBody(ctx, u, time, zoom);
       ctx.restore();
     };
     const quarterTurn = (a, b, e) => {
-      const se = smooth(e);
-      const fadeOld = 1 - smooth((e - 0.08) / 0.84);
-      const fadeNew = smooth((e - 0.08) / 0.84);
-      // Обе позы остаются полноценными объёмными силуэтами: только лёгкий доворот, сдвиг и плавное перетекание.
-      const rot = 0.18 * Math.sin(se * Math.PI);
-      const sc = 1 - 0.05 * Math.sin(se * Math.PI);
-      const shift = 3.2 * Math.sin(se * Math.PI);
-      // Дуга-след поворота у ног (лёгкая, не перекрывает юнита)
+      // Кадр меняется один раз, в середине перехода; раньше и позже рисуется только одна поза.
+      // Наклон корпуса и лёгкое приседание/подъём создают ощущение шага, но без «призрака» и без схлопывания.
+      const first = e < 0.5;
+      const t = first ? e * 2 : (e - 0.5) * 2;
+      const se = smooth(t);
+      const view = first ? a : b;
+      const rot = (first ? -sign : sign) * 0.11 * se;
+      const tx = (first ? -sign : sign) * 1.6 * se;
+      const hop = Math.sin(e * Math.PI);
+      const ty = -1.4 * hop;
+      const sx = 1 - 0.045 * hop;
+      const sy = 1 + 0.035 * hop;
+      // Короткая дуга у ног в момент смены кадра.
       ctx.save();
-      ctx.globalAlpha *= Math.sin(e * Math.PI) * 0.28;
+      ctx.globalAlpha *= Math.sin(e * Math.PI) * 0.22;
       ctx.strokeStyle = FACTIONS[u.faction] ? FACTIONS[u.faction].light : '#ffffff';
       ctx.lineWidth = 1.2; ctx.lineCap = 'round';
       const gy = u.y + 10;
       ctx.beginPath();
-      ctx.ellipse(u.x, gy, 17, 5.6, 0, sign > 0 ? -0.2 : Math.PI + 0.2, sign > 0 ? 1.15 : Math.PI - 1.15, sign < 0);
+      ctx.ellipse(u.x, gy, 16, 5.2, 0, sign > 0 ? -0.2 : Math.PI + 0.2, sign > 0 ? 1.1 : Math.PI - 1.1, sign < 0);
       ctx.stroke();
       ctx.restore();
-      drawPose(a, fadeOld, -sign * rot, -sign * shift, sc);
-      drawPose(b, fadeNew, sign * rot, sign * shift, sc);
+      drawPose(view, rot, tx, ty, sx, sy);
     };
     if (u.turnMid) {
       // 180°: два последовательных 90°-перехода через промежуточный вид (анфас/спина/бок).
