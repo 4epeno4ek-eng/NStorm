@@ -17961,15 +17961,15 @@ Object.assign(Renderer.prototype, {
           const sy = (pick.y + 0.16 + rr() * 0.68) * T;
           if (!pointClear(sx, sy, 4)) continue;
           let ang = rr() * TAU;
-          const maxHalf = 2.8 + rr() * 2.4;
-          const segs = 6 + Math.floor(rr() * 4);
+          const maxHalf = 4.0 + rr() * 3.0;
+          const segs = 7 + Math.floor(rr() * 5);
           const pts = [{ x: sx, y: sy }];
           const widths = [];
           const normals = [];
           let px = sx, py = sy, ok = true;
           for (let i = 0; i < segs; i++) {
-            ang += (rr() - 0.5) * 0.95;
-            const len = 6.5 + rr() * 6.5;
+            ang += (rr() - 0.5) * 1.05;
+            const len = 8.0 + rr() * 6.5;
             px += Math.cos(ang) * len;
             py += Math.sin(ang) * len * 0.88;
             if (!pointClear(px, py, maxHalf + 3.5)) { ok = false; break; }
@@ -17984,7 +17984,7 @@ Object.assign(Renderer.prototype, {
           for (let i = 0; i < pn; i++) {
             const t = i / (pn - 1);
             const env = Math.pow(Math.sin(Math.PI * clamp(t, 0, 1)), 0.62);
-            widths.push((1.05 + rr() * 0.55) + maxHalf * env * (0.8 + rr() * 0.34));
+            widths.push((1.3 + rr() * 0.7) + maxHalf * env * (0.74 + rr() * 0.42));
           }
           for (let i = 0; i < pn; i++) {
             const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pn - 1, i + 1)];
@@ -18029,13 +18029,13 @@ Object.assign(Renderer.prototype, {
     };
 
     const RIM_PAL = [
-      ['#a58a60', '#6c5436', '#2e2318'], // умеренный: земля/камень
-      ['#f2fbff', '#a8c4dc', '#4f6d8b'], // снежный: лёд/камень
-      ['#c09a5c', '#80603a', '#3b2a17'], // осенний: сухая земля
-      ['#766b74', '#463d46', '#1b151d'], // вулканический: базальт и пепел
-      ['#9ad4e2', '#547f96', '#1c3d4f'], // кристаллический: порода с голубым отливом
-      ['#a39162', '#66573a', '#2b2416'], // джунгли: влажная земля
-      ['#9e82c4', '#5b457e', '#241a3d']  // пустота: тёмный камень
+      ['#8f7652', '#5a4630', '#2a2118'], // умеренный: земля/камень
+      ['#eef8ff', '#a0bdd6', '#4a6684'], // снежный: лёд/камень
+      ['#a98652', '#6d5334', '#342617'], // осенний: сухая земля
+      ['#6e646d', '#403840', '#19141b'], // вулканический: базальт и пепел
+      ['#86b6c4', '#4b7184', '#193443'], // кристаллический: порода с голубым отливом
+      ['#8b7a52', '#594a31', '#282114'], // джунгли: влажная земля
+      ['#886fa8', '#503c70', '#211738']  // пустота: тёмный камень
     ];
 
     const drawFissure = (f) => {
@@ -18045,205 +18045,342 @@ Object.assign(Renderer.prototype, {
       const fseed = f.seed;
       const hh = (a, b) => hash2(fseed + a * 71, b * 37, seed + 3201);
       const maxW = f.maxHalf;
-      const rimW = 2.6 + hh(1, 1) * 1.5;
+      const rimW = 2.2 + hh(1, 1) * 1.1;
+      const rockPal = ROCK_PAL[bi] || ROCK_PAL[0];
 
-      // Построить неровную кромку с одной стороны русла (с промежуточными изломами)
-      const edgeLine = (side, extraW, jag) => {
+      // Неровная кромка с одной стороны разлома. extraFn — дополнительный отступ от центра.
+      const edgeLine = (side, extraFn, jag) => {
         const out = [];
+        const extraAt = (i) => typeof extraFn === 'function' ? extraFn(i) : extraFn;
         for (let i = 0; i < pn; i++) {
           const p = pts[i], n = normals[i];
-          const w = widths[i] + extraW;
+          const w = Math.max(0.28, widths[i] + extraAt(i));
           const j1 = (hh(i * 3 + (side > 0 ? 1 : 2), 2) - 0.5) * jag;
           out.push([p.x + n[0] * side * w - n[1] * j1, p.y + n[1] * side * w + n[0] * j1]);
           if (i < pn - 1) {
             const p2 = pts[i + 1], n2 = normals[i + 1];
             const mx = (p.x + p2.x) * 0.5, my = (p.y + p2.y) * 0.5;
-            const wm = (widths[i] + widths[i + 1]) * 0.5 + extraW;
+            const wm = Math.max(0.28, (widths[i] + widths[i + 1]) * 0.5 + (extraAt(i) + extraAt(i + 1)) * 0.5);
             const nmx = (n[0] + n2[0]) * 0.5, nmy = (n[1] + n2[1]) * 0.5;
             const nml = Math.hypot(nmx, nmy) || 1;
-            const jw = (hh(i * 5 + (side > 0 ? 3 : 4), 5) - 0.5) * jag * 1.5 / (nml || 1);
-            const jt = (hh(i * 7 + (side > 0 ? 5 : 6), 7) - 0.5) * jag * 0.6;
+            const jw = (hh(i * 5 + (side > 0 ? 3 : 4), 5) - 0.5) * jag * 1.7 / nml;
+            const jt = (hh(i * 7 + (side > 0 ? 5 : 6), 7) - 0.5) * jag * 0.5;
             out.push([
               mx + (nmx / nml) * side * wm - (nmy / nml) * jt + (nmx / nml) * jw,
-              my + (nmy / nml) * side * wm * 0.92 + (nmx / nml) * jt + (nmy / nml) * jw
+              my + (nmy / nml) * side * wm * 0.9 + (nmx / nml) * jt + (nmy / nml) * jw
             ]);
           }
         }
         return out;
       };
-      const outerL = edgeLine(1, rimW, 2.3);
-      const outerR = edgeLine(-1, rimW, 2.3);
-      const innerL = edgeLine(1, 0, 1.3);
-      const innerR = edgeLine(-1, 0, 1.3);
+      // A — внешняя рваная кромка обнажённой земли; B — начало каменной стенки; C — край бездны.
+      const outerL = edgeLine(1, (i) => rimW, 3.3);
+      const outerR = edgeLine(-1, (i) => rimW, 3.3);
+      const wallL = edgeLine(1, (i) => 0.55, 2.3);
+      const wallR = edgeLine(-1, (i) => 0.55, 2.3);
+      const innerL = edgeLine(1, (i) => -Math.min(2.6, widths[i] * 0.4), 1.5);
+      const innerR = edgeLine(-1, (i) => -Math.min(2.6, widths[i] * 0.4), 1.5);
       const outerPoly = [...outerL, ...outerR.slice().reverse()];
+      const wallPoly = [...wallL, ...wallR.slice().reverse()];
       const innerPoly = [...innerL, ...innerR.slice().reverse()];
       const xs = pts.map(p => p.x), ys = pts.map(p => p.y);
       const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+      const ox = (minX + maxX) * 0.5, oy = (minY + maxY) * 0.5;
 
-      // Боковые трещины, расходящиеся от основного разлома
+      // Тонкие ветвящиеся трещины, расходящиеся от разлома по грунту
       const crackLines = [];
+      const addCrack = (x0, y0, a0, len, depth) => {
+        let a = a0, cx = x0, cy = y0;
+        const line = [[cx, cy]];
+        const segN = 3 + Math.floor(hh(crackLines.length + 1, 17 + depth) * 3);
+        for (let s = 0; s < segN; s++) {
+          a += (hh(crackLines.length * 7 + s * 3 + depth, 19) - 0.5) * 1.25;
+          const sl = len * (0.24 + hh(crackLines.length * 5 + s * 11, 23) * 0.2);
+          cx += Math.cos(a) * sl;
+          cy += Math.sin(a) * sl * 0.86;
+          if (!fissureTileClear(cx, cy)) break;
+          line.push([cx, cy]);
+          if (depth === 0 && s >= 1 && s < segN - 1 && hh(crackLines.length * 13 + s, 29) > 0.55) {
+            addCrack(cx, cy, a + (hh(s + 7, 31) > 0.5 ? 0.85 : -0.85), len * 0.5, 1);
+          }
+        }
+        if (line.length > 1) {
+          crackLines.push({ pts: line, width: 0.5 + hh(crackLines.length + 3, 41) * 0.42 });
+        }
+      };
+      // Основные ответвления вдоль и поперёк разлома
       for (let i = 1; i < pn - 1; i++) {
         const p = pts[i], n = normals[i];
-        const tx = -n[1], ty = n[0];
+        const baseA = Math.atan2(n[1], n[0]);
         for (let side = -1; side <= 1; side += 2) {
-          if (hh(i * 11 + side * 3, 11) < 0.24) continue;
-          const a0 = Math.atan2(ty, tx);
-          let a = Math.atan2(n[1] * side, n[0] * side) + (hh(i * 13 + side * 5, 13) - 0.5) * 1.1;
-          let cx = p.x + n[0] * side * (widths[i] + rimW * 0.55);
-          let cy = p.y + n[1] * side * (widths[i] + rimW * 0.55);
-          const line = [[cx, cy]];
-          const segN = 3 + Math.floor(hh(i * 17 + side * 7, 17) * 3);
-          let valid = true;
-          for (let s = 0; s < segN; s++) {
-            a += (hh(i * 19 + s * 3 + side * 9, 19) - 0.5) * 1.35;
-            const sl = 4.5 + hh(i * 23 + s * 5 + side * 11, 23) * 6.2;
-            cx += Math.cos(a) * sl;
-            cy += Math.sin(a) * sl * 0.86;
-            if (!fissureTileClear(cx, cy)) { valid = false; break; }
-            line.push([cx, cy]);
-            if (s === segN - 2 && hh(i * 29 + side * 13, 29) > 0.45) {
-              const ba = a + (hh(i * 31 + side * 17, 31) > 0.5 ? 0.9 : -0.9);
-              const bl = 4.5 + hh(i * 37 + side * 19, 37) * 5.5;
-              const bx = cx + Math.cos(ba) * bl, by = cy + Math.sin(ba) * bl * 0.86;
-              if (fissureTileClear(bx, by)) line.branch = [[cx, cy], [bx, by]];
-            }
-          }
-          if (valid && line.length > 1) crackLines.push({ pts: line, width: 0.72 + hh(i + side * 5, 41) * 0.58, branch: line.branch || null });
+          if (hh(i * 11 + side * 3, 11) < 0.46) continue;
+          const sx = p.x + n[0] * side * (widths[i] + rimW * 0.8);
+          const sy = p.y + n[1] * side * (widths[i] + rimW * 0.8);
+          addCrack(sx, sy, baseA + (side > 0 ? 0 : Math.PI) + (hh(i * 13 + side * 5, 13) - 0.5) * 0.9, 8 + hh(i * 17 + side * 7, 17) * 11, 0);
         }
       }
-      const drawCrack = (cr, col, hi, alpha) => {
-        const path = (arr) => {
-          ctx.beginPath();
-          ctx.moveTo(arr[0][0], arr[0][1]);
-          for (let i = 1; i < arr.length; i++) ctx.lineTo(arr[i][0], arr[i][1]);
-        };
+      // Продолжения разлома за концы — тонкие длинные трещины
+      const e0 = pts[0], e1 = pts[pn - 1];
+      let ea = Math.atan2(pts[1].y - e0.y, pts[1].x - e0.x);
+      addCrack(e0.x - Math.cos(ea) * 2, e0.y - Math.sin(ea) * 2, ea + Math.PI, 12 + hh(101, 113) * 10, 0);
+      const nA = pn - 2;
+      ea = Math.atan2(e1.y - pts[nA].y, e1.x - pts[nA].x);
+      addCrack(e1.x + Math.cos(ea) * 2, e1.y + Math.sin(ea) * 2, ea, 12 + hh(103, 117) * 10, 0);
+      const drawCrack = (cr) => {
         ctx.save();
         ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-        ctx.globalAlpha = alpha;
         for (let i = 0; i < cr.pts.length - 1; i++) {
-          const w = cr.width * (1 - (i / (cr.pts.length - 1)) * 0.76) * 1.45;
-          ctx.strokeStyle = col;
+          const t = i / Math.max(1, cr.pts.length - 2);
+          const w = cr.width * (1 - t * 0.78);
+          // мягкая тень-канавка
+          ctx.strokeStyle = 'rgba(35, 28, 20, 0.34)';
+          ctx.lineWidth = w + 1.2;
+          ctx.beginPath();
+          ctx.moveTo(cr.pts[i][0] + 0.5, cr.pts[i][1] + 0.7);
+          ctx.lineTo(cr.pts[i + 1][0] + 0.5, cr.pts[i + 1][1] + 0.7);
+          ctx.stroke();
+          // тёмная щель
+          ctx.strokeStyle = 'rgba(10, 8, 7, 0.72)';
           ctx.lineWidth = w;
           ctx.beginPath();
           ctx.moveTo(cr.pts[i][0], cr.pts[i][1]);
           ctx.lineTo(cr.pts[i + 1][0], cr.pts[i + 1][1]);
           ctx.stroke();
+          // светлая грань грунта с одной стороны
+          ctx.strokeStyle = 'rgba(214, 198, 162, 0.16)';
+          ctx.lineWidth = Math.max(0.3, w * 0.45);
+          ctx.beginPath();
+          ctx.moveTo(cr.pts[i][0] - 0.4, cr.pts[i][1] - 0.6);
+          ctx.lineTo(cr.pts[i + 1][0] - 0.4, cr.pts[i + 1][1] - 0.6);
+          ctx.stroke();
         }
-        if (cr.branch) {
-          const wb = Math.max(0.45, cr.width * 0.5);
-          ctx.strokeStyle = col; ctx.lineWidth = wb * 1.35;
-          ctx.beginPath(); ctx.moveTo(cr.branch[0][0], cr.branch[0][1]); ctx.lineTo(cr.branch[1][0], cr.branch[1][1]); ctx.stroke();
-        }
-        ctx.strokeStyle = hi; ctx.lineWidth = Math.max(0.28, cr.width * 0.26);
-        path(cr.pts); ctx.stroke();
-        if (cr.branch) { ctx.beginPath(); ctx.moveTo(cr.branch[0][0] - 0.3, cr.branch[0][1] - 0.4); ctx.lineTo(cr.branch[1][0] - 0.3, cr.branch[1][1] - 0.4); ctx.stroke(); }
         ctx.restore();
       };
-      // Трещины на земле вокруг разлома (тёмная обводка + светлая грань + тонкая тень)
-      for (const cr of crackLines) {
-        drawCrack(cr, 'rgba(8, 10, 14, 0.72)', 'rgba(206, 190, 154, 0.18)', 0.92);
-      }
+      for (const cr of crackLines) drawCrack(cr);
 
-      // Внешняя кромка: обнажённая земля и порода с градиентом и тёмным контуром
+      // Мягкая тень вокруг разлома и тёмный разрыхлённый грунт у кромки
+      ctx.save();
+      ctx.globalAlpha = 0.28;
+      fillPolygon(ctx, outerPoly.map(p => [p[0] + 1.2, p[1] + 1.8]), 'rgba(3, 6, 10, 0.9)', null);
+      ctx.restore();
+
+      // 1) Внешняя обнажённая земля/порода: неровная губа разлома
       const rimGrad = ctx.createLinearGradient(minX - maxW, minY - maxW, maxX + maxW, maxY + maxW);
       rimGrad.addColorStop(0, rimPal[0]);
-      rimGrad.addColorStop(0.5, rimPal[1]);
+      rimGrad.addColorStop(0.45, rimPal[1]);
       rimGrad.addColorStop(1, rimPal[2]);
-      fillPolygon(ctx, outerPoly, rimGrad, 'rgba(5, 8, 12, 0.78)', 1.05);
-
-      // Внутренний провал: непроглядная тьма с холодным отсветом бездны в глубине
-      ctx.save();
-      strokePolygon(ctx, innerPoly, true);
-      ctx.clip();
-      const cxm = (minX + maxX) * 0.5, cym = (minY + maxY) * 0.5;
-      const pgrad = ctx.createRadialGradient(cxm, cym, maxW * 0.2, cxm, cym, Math.max(f.totalLen * 0.62, maxW * 4));
-      pgrad.addColorStop(0, 'rgba(20, 52, 86, 0.92)');
-      pgrad.addColorStop(0.45, 'rgba(8, 20, 38, 0.97)');
-      pgrad.addColorStop(1, 'rgba(1, 3, 9, 0.995)');
-      ctx.fillStyle = pgrad;
-      ctx.fillRect(minX - maxW - rimW - 4, minY - maxW - rimW - 4, maxX - minX + (maxW + rimW + 4) * 2, maxY - minY + (maxW + rimW + 4) * 2);
-      // Мягкие блики неба в глубине и редкие пылинки
-      const midP = f.mid, ax = Math.atan2(pts[pn - 1].y - pts[0].y, pts[pn - 1].x - pts[0].x);
-      ctx.fillStyle = 'rgba(110, 175, 225, ' + (0.08 + hh(5, 43) * 0.08).toFixed(3) + ')';
-      ctx.beginPath(); ctx.ellipse(midP.x, midP.y, Math.max(maxW * 1.3, f.totalLen * 0.16), maxW * 0.55, ax, 0, TAU); ctx.fill();
-      for (let q = 0; q < 3; q++) {
-        const qp = pts[1 + Math.floor(hh(q + 1, 47) * (pn - 2))];
-        ctx.fillStyle = 'rgba(195, 232, 255, ' + (0.22 + hh(q + 9, 53) * 0.3).toFixed(3) + ')';
-        ctx.beginPath(); ctx.arc(qp.x + (hh(q + 3, 57) - 0.5) * widths[1] * 0.7, qp.y + (hh(q + 5, 59) - 0.5) * widths[1] * 0.5, 0.55, 0, TAU); ctx.fill();
-      }
-      // Тень верхнего бортика внутрь и светлая грань дальнего края
-      ctx.strokeStyle = 'rgba(0, 0, 0, 0.5)'; ctx.lineWidth = 1.7; ctx.lineJoin = 'round';
-      ctx.beginPath(); ctx.moveTo(innerL[0][0], innerL[0][1]);
-      for (let i = 1; i < innerL.length; i++) ctx.lineTo(innerL[i][0], innerL[i][1]);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(150, 198, 232, 0.16)'; ctx.lineWidth = 0.9;
-      ctx.beginPath(); ctx.moveTo(innerR[0][0], innerR[0][1]);
-      for (let i = 1; i < innerR.length; i++) ctx.lineTo(innerR[i][0], innerR[i][1]);
-      ctx.stroke();
-      // Зубцы породы, торчащие внутрь разлома
-      for (let q = 0; q < 5; q++) {
-        const idx = 1 + Math.floor(hh(q + 3, 61) * (pn - 2));
-        const side = hh(q + 5, 67) > 0.5 ? 1 : -1;
+      fillPolygon(ctx, outerPoly, rimGrad, 'rgba(5, 8, 12, 0.82)', 1.15);
+      // Вкрапления камня и щебня в обнажённой губе разлома (чтобы борт не выглядел однотонным)
+      for (let q = 0; q < 5 + Math.floor(hh(9, 101) * 3); q++) {
+        const idx = 1 + Math.floor(hh(q + 91, 103) * (pn - 2));
+        const side = hh(q + 93, 107) > 0.5 ? 1 : -1;
         const p = pts[idx], n = normals[idx];
-        const w = widths[idx] * 0.92;
-        const bx = p.x + n[0] * side * w, by = p.y + n[1] * side * w;
-        const tx = -n[1] * (hh(q + 7, 71) - 0.5) * 3.2, ty = n[0] * (hh(q + 7, 71) - 0.5) * 3.2;
-        const len = 2.0 + hh(q + 9, 73) * 2.7;
-        const tipx = bx - n[0] * side * len + tx, tipy = by - n[1] * side * len + ty;
-        const half = 1.6 + hh(q + 11, 79) * 1.2;
-        fillPolygon(ctx, [[bx - tx * 0.2 + n[0] * half, by - ty * 0.2 + n[1] * half], [tipx, tipy], [bx + tx * 0.2 - n[0] * half, by + ty * 0.2 - n[1] * half]], rimPal[2], 'rgba(4,6,10,0.7)', 0.55);
-        fillPolygon(ctx, [[tipx, tipy], [bx - n[0] * side * 0.4, by - n[1] * side * 0.4], [bx + n[0] * side * 0.2 + 0.6, by + n[1] * side * 0.2]], rimPal[1], null);
+        const rr = 2.0 + hh(q + 95, 109) * 2.2;
+        const cxp = p.x + n[0] * side * (widths[idx] + rimW * 0.45) + (hh(q + 97, 113) - 0.5) * 3.0;
+        const cyp = p.y + n[1] * side * (widths[idx] + rimW * 0.45) * 0.9 + (hh(q + 99, 127) - 0.5) * 3.0;
+        const rpts = [];
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * TAU + hh(q * 7 + k, 131) * 0.5;
+          const rk = rr * (0.68 + hh(q * 11 + k, 137) * 0.5);
+          rpts.push([cxp + Math.cos(a) * rk * 1.15, cyp + Math.sin(a) * rk * 0.7]);
+        }
+        fillPolygon(ctx, rpts.map(pt => [pt[0] + 0.6, pt[1] + 0.8]), 'rgba(2, 5, 10, 0.32)', null);
+        fillPolygon(ctx, rpts, rockPal[1], 'rgba(5, 8, 12, 0.72)', 0.55);
+        fillPolygon(ctx, [[rpts[4][0], rpts[4][1]], [rpts[5][0], rpts[5][1]], [cxp, cyp], [rpts[1][0], rpts[1][1]]].map(pt => [lerp(pt[0], cxp, 0.3), lerp(pt[1], cyp, 0.3)]), rockPal[0], null);
+      }
+
+      // 2) Внутренняя каменная стенка: тёмная толща породы с вертикальными сколами
+      fillPolygon(ctx, wallPoly, rimPal[2], 'rgba(4, 6, 10, 0.75)', 0.8);
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (let i = 0; i < wallL.length; i += 2) {
+        const l = wallL[i], r = wallR[Math.min(wallR.length - 1, wallR.length - 1 - i)];
+        if (!l || !r) continue;
+        const a = hh(i + 200, 131);
+        const mx = lerp(l[0], r[0], 0.18 + a * 0.2), my = lerp(l[1], r[1], 0.18 + a * 0.2);
+        const j = 2.5 + hh(i + 211, 137) * 3.5;
+        const dx = (ox - mx) * 0.08 + (hh(i + 223, 139) - 0.5) * 1.4, dy = (oy - my) * 0.1 + (hh(i + 227, 149) - 0.5) * 1.4;
+        const dl = Math.hypot(dx, dy) || 1;
+        ctx.strokeStyle = i % 4 === 0 ? 'rgba(218, 196, 164, 0.22)' : 'rgba(4, 5, 8, 0.48)';
+        ctx.lineWidth = i % 4 === 0 ? 0.55 : 0.8;
+        ctx.beginPath();
+        ctx.moveTo(mx, my);
+        ctx.lineTo(mx + dx / dl * j, my + dy / dl * j);
+        ctx.stroke();
       }
       ctx.restore();
 
-      // Торчащие по бортам куски земли/породы, сколы, травинки и снег
-      const chunkN = 7 + Math.floor(hh(3, 83) * 4);
+      // 3) Глубина разлома: видна не бездна под островом, а толща самой земли —
+      //    затенённые слои грунта и породы, уступы, вкрапления камней и свисающие корни.
+      const DEEP_PAL = [
+        ['rgba(66, 50, 32, 0.98)', 'rgba(30, 22, 14, 0.992)', 'rgba(8, 6, 4, 0.998)'], // умеренный
+        ['rgba(74, 90, 108, 0.98)', 'rgba(30, 42, 54, 0.992)', 'rgba(7, 10, 15, 0.998)'], // снежный
+        ['rgba(78, 58, 32, 0.98)', 'rgba(36, 26, 14, 0.992)', 'rgba(10, 7, 4, 0.998)'], // осенний
+        ['rgba(58, 50, 54, 0.98)', 'rgba(28, 23, 26, 0.992)', 'rgba(7, 6, 8, 0.998)'], // вулканический
+        ['rgba(54, 80, 90, 0.98)', 'rgba(24, 40, 48, 0.992)', 'rgba(6, 9, 12, 0.998)'], // кристаллический
+        ['rgba(64, 54, 32, 0.98)', 'rgba(28, 23, 14, 0.992)', 'rgba(8, 6, 4, 0.998)'], // джунгли
+        ['rgba(58, 46, 80, 0.98)', 'rgba(26, 20, 38, 0.992)', 'rgba(7, 5, 12, 0.998)']  // пустота
+      ][bi] || ['rgba(66, 50, 32, 0.98)', 'rgba(30, 22, 14, 0.992)', 'rgba(8, 6, 4, 0.998)'];
+      ctx.save();
+      strokePolygon(ctx, innerPoly, true);
+      ctx.clip();
+      const pgrad = ctx.createRadialGradient(ox, oy, maxW * 0.1, ox, oy, Math.max(f.totalLen * 0.55, maxW * 3.6));
+      pgrad.addColorStop(0, DEEP_PAL[0]);
+      pgrad.addColorStop(0.4, DEEP_PAL[1]);
+      pgrad.addColorStop(1, DEEP_PAL[2]);
+      ctx.fillStyle = pgrad;
+      ctx.fillRect(minX - maxW - rimW - 5, minY - maxW - rimW - 5, maxX - minX + (maxW + rimW + 5) * 2, maxY - minY + (maxW + rimW + 5) * 2);
+      // Комья и пятна грунта/породы на дне и стенках разлома
+      for (let q = 0; q < 7; q++) {
+        const idx = 1 + Math.floor(hh(q + 41, 181) * (pn - 2));
+        const p = pts[idx], n = normals[idx];
+        const off = (hh(q + 43, 183) - 0.5) * widths[idx] * 1.15;
+        const bx = p.x + n[0] * off + (hh(q + 45, 187) - 0.5) * 2.4;
+        const by = p.y + n[1] * off * 0.9 + (hh(q + 47, 189) - 0.5) * 2.0;
+        const brx = 1.6 + hh(q + 49, 191) * 2.6, bry = 1.0 + hh(q + 51, 193) * 1.6;
+        fillPolygon(ctx, blobPts(bx, by, brx, bry, hh(q + 53, 197) * TAU, fseed + q * 23, 6, 0.65, 1.25),
+          q % 2 ? DEEP_PAL[0] : DEEP_PAL[2], null);
+      }
+      // Короткие поперечные сколы-слои породы (не продольные полосы)
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      for (let q = 0; q < 7; q++) {
+        const idx = 1 + Math.floor(hh(q + 71, 199) * (pn - 2));
+        const p = pts[idx], n = normals[idx];
+        const half = Math.max(1.4, widths[idx] * 0.58);
+        const off0 = (hh(q + 73, 211) - 0.5) * half * 0.5;
+        const ax = p.x + n[0] * (off0 - half), ay = p.y + n[1] * (off0 - half) * 0.9;
+        const bx = p.x + n[0] * (off0 + half), by = p.y + n[1] * (off0 + half) * 0.9;
+        const mx = (ax + bx) * 0.5 + (hh(q + 75, 223) - 0.5) * 2.2;
+        const my = (ay + by) * 0.5 + (hh(q + 77, 227) - 0.5) * 2.2;
+        ctx.strokeStyle = q % 2 ? 'rgba(214, 190, 150, 0.17)' : 'rgba(0, 0, 0, 0.34)';
+        ctx.lineWidth = 1.1 + hh(q + 79, 229) * 0.8;
+        ctx.beginPath();
+        ctx.moveTo(ax, ay);
+        ctx.quadraticCurveTo(mx, my, bx, by);
+        ctx.stroke();
+      }
+      // Вкрапления камней и комьев в толще разлома
+      const stoneN = 4 + Math.floor(hh(7, 191) * 3);
+      for (let q = 0; q < stoneN; q++) {
+        const idx = 1 + Math.floor(hh(q + 3, 193) * (pn - 2));
+        const p = pts[idx], n = normals[idx];
+        const off = (hh(q + 5, 197) - 0.5) * widths[idx] * 1.15;
+        const sx = p.x + n[0] * off + (hh(q + 7, 199) - 0.5) * 2.4;
+        const sy = p.y + n[1] * off * 0.9 + (hh(q + 9, 211) - 0.5) * 2.0;
+        const rr = 1.4 + hh(q + 11, 223) * 1.9;
+        const spts = [];
+        for (let k = 0; k < 5; k++) {
+          const a = (k / 5) * TAU + hh(q * 5 + k, 227) * 0.5;
+          spts.push([sx + Math.cos(a) * rr * (0.75 + hh(q + k, 229) * 0.4), sy + Math.sin(a) * rr * 0.7]);
+        }
+        fillPolygon(ctx, spts, rimPal[2], 'rgba(4, 5, 8, 0.65)', 0.45);
+        fillPolygon(ctx, [[spts[0][0], spts[0][1]], [sx - rr * 0.1, sy - rr * 0.55], [sx + rr * 0.55, sy - rr * 0.35], [sx + rr * 0.15, sy - rr * 0.05]], rimPal[1], null);
+      }
+      // Свисающие в разлом корни с ближней стенки
+      ctx.lineCap = 'round';
+      for (let q = 0; q < 3; q++) {
+        const idx = 1 + Math.floor(hh(q + 31, 233) * (pn - 2));
+        const l = innerL[Math.min(innerL.length - 1, idx * 2)];
+        if (!l) continue;
+        const dl = 3.5 + hh(q + 33, 239) * 4.5;
+        ctx.strokeStyle = bi === BIOME_SNOW ? 'rgba(70, 90, 110, 0.8)' : 'rgba(40, 27, 15, 0.86)';
+        ctx.lineWidth = 0.75;
+        ctx.beginPath();
+        ctx.moveTo(l[0], l[1]);
+        ctx.quadraticCurveTo(l[0] + (hh(q + 35, 241) - 0.5) * 3.0, l[1] + dl * 0.55, l[0] + (hh(q + 37, 251) - 0.5) * 2.2, l[1] + dl);
+        ctx.stroke();
+      }
+      // Тень от ближнего бортика и слабый свет на дальней стенке
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.68)'; ctx.lineWidth = 2.1; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(innerL[0][0], innerL[0][1]);
+      for (let i = 1; i < innerL.length; i++) ctx.lineTo(innerL[i][0], innerL[i][1]);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(226, 204, 168, 0.15)'; ctx.lineWidth = 0.85;
+      ctx.beginPath(); ctx.moveTo(innerR[0][0], innerR[0][1]);
+      for (let i = 1; i < innerR.length; i++) ctx.lineTo(innerR[i][0], innerR[i][1]);
+      ctx.stroke();
+      ctx.restore();
+
+      // 4) Крупные ломаные плиты и комья земли, торчащие с бортов над разломом
+      const chunkN = 5 + Math.floor(hh(3, 83) * 4);
       for (let q = 0; q < chunkN; q++) {
-        const idx = Math.floor(hh(q + 13, 89) * (pn - 1));
+        const idx = 1 + Math.floor(hh(q + 13, 89) * (pn - 3));
         const side = hh(q + 17, 97) > 0.5 ? 1 : -1;
         const p = pts[idx], n = normals[idx];
-        const off = widths[idx] + rimW * (0.45 + hh(q + 19, 101) * 0.55);
-        const cxp = p.x + n[0] * side * off + (hh(q + 21, 103) - 0.5) * 3.5;
-        const cyp = p.y + n[1] * side * off * 0.92 + (hh(q + 23, 107) - 0.5) * 3.5;
+        const tangentA = Math.atan2(n[0], -n[1]);
+        const inward = q % 3 === 0;
+        const off = inward ? widths[idx] - 0.4 : widths[idx] + rimW * (0.45 + hh(q + 19, 101) * 0.5);
+        const cxp = p.x + n[0] * side * off + (hh(q + 21, 103) - 0.5) * 4.5;
+        const cyp = p.y + n[1] * side * off * 0.92 + (hh(q + 23, 107) - 0.5) * 4.5;
         if (!fissureTileClear(cxp, cyp)) continue;
-        const cr = 2.4 + hh(q + 25, 109) * 2.7;
+        const cr = 2.9 + hh(q + 25, 109) * 2.8;
+        const rot = tangentA + (hh(q + 27, 111) - 0.5) * 0.85;
+        const isStone = (q + Math.floor(hh(q + 29, 113) * 2)) % 2 === 0;
+        const topPal = isStone ? rockPal : rimPal;
         const cpts = [];
         const nv = 6;
         for (let k = 0; k < nv; k++) {
-          const a = (k / nv) * TAU + hh(q * 7 + k, 113) * 0.5;
-          const rk = cr * (0.68 + hh(q * 11 + k, 127) * 0.5);
-          cpts.push([cxp + Math.cos(a) * rk, cyp + Math.sin(a) * rk * 0.76]);
+          const a = (k / nv) * TAU + (hh(q * 11 + k, 127) - 0.5) * 0.28;
+          const rk = 0.64 + hh(q * 11 + k, 127) * 0.52;
+          const lx = Math.cos(a) * cr * 1.22 * rk, ly = Math.sin(a) * cr * 0.66 * rk;
+          cpts.push([
+            cxp + lx * Math.cos(rot) - ly * Math.sin(rot),
+            cyp + lx * Math.sin(rot) + ly * Math.cos(rot)
+          ]);
         }
-        fillPolygon(ctx, cpts.map(pt => [pt[0] + 0.8, pt[1] + 1.0]), 'rgba(2, 5, 10, 0.45)', null);
-        fillPolygon(ctx, cpts, rimPal[1], 'rgba(5, 8, 12, 0.75)', 0.75);
-        fillPolygon(ctx, [[cxp - cr * 0.5, cyp - cr * 0.2], [cxp - cr * 0.05, cyp - cr * 0.7], [cxp + cr * 0.55, cyp - cr * 0.35], [cxp + cr * 0.1, cyp - cr * 0.05]], rimPal[0], null);
-        // Тёмный слой земли/дёрна сверху на куске
-        if (bi !== BIOME_VOLCANIC && bi !== BIOME_CRYSTAL && bi !== BIOME_VOID) {
-          fillPolygon(ctx, blobPts(cxp - cr * 0.12, cyp - cr * 0.38, cr * 0.58, cr * 0.22, hh(q + 31, 131) * TAU, fseed + q * 17, 6, 0.8, 1.2),
-            bi === BIOME_SNOW ? 'rgba(246, 252, 255, 0.88)' : 'rgba(62, 82, 42, 0.78)', null);
+        const shift = (dx, dy) => cpts.map(pt => [pt[0] + dx, pt[1] + dy]);
+        // Тень под отколовшейся плитой
+        fillPolygon(ctx, shift(1.6, 2.2), 'rgba(1, 3, 8, 0.52)', null);
+        // Тёмный скол-торец
+        fillPolygon(ctx, shift(0.9, 1.5), topPal[2], 'rgba(4, 6, 10, 0.8)', 0.65);
+        // Верхняя площадка плиты
+        fillPolygon(ctx, cpts, topPal[1], 'rgba(5, 8, 12, 0.8)', 0.65);
+        // Светлая грань сверху-слева
+        fillPolygon(ctx, [
+          [cpts[3][0], cpts[3][1]], [cpts[4][0], cpts[4][1]], [cpts[5][0], cpts[5][1]],
+          [cxp, cyp], [cpts[0][0], cpts[0][1]]
+        ].map(pt => [lerp(pt[0], cxp, 0.22), lerp(pt[1], cyp, 0.22)]), topPal[0], null);
+        // Дёрн/мох/снег на верхней площадке (на земляных плитах и изредка на камнях)
+        if (!isStone && bi !== BIOME_VOLCANIC && bi !== BIOME_CRYSTAL && bi !== BIOME_VOID) {
+          const capCol = bi === BIOME_SNOW ? 'rgba(246, 252, 255, 0.9)' : (bi === BIOME_AUTUMN ? 'rgba(120, 96, 42, 0.78)' : 'rgba(62, 88, 46, 0.82)');
+          fillPolygon(ctx, blobPts(cxp - 0.5, cyp - cr * 0.25, cr * 0.7, cr * 0.25, rot, fseed + q * 17, 7, 0.78, 1.18), capCol, null);
         }
-        // Травинки/корешки на торчащей земле
-        if (q % 2 === 0 && bi !== BIOME_SNOW && bi !== BIOME_VOLCANIC && bi !== BIOME_VOID) {
-          const gcol = bi === BIOME_AUTUMN ? ['rgba(232, 196, 108, 0.82)', 'rgba(190, 146, 72, 0.76)'] : ['rgba(132, 204, 134, 0.82)', 'rgba(76, 150, 96, 0.78)'];
-          grass(cxp + (hh(q + 33, 137) - 0.5) * 2, cyp - cr * 0.45, 3.2 + hh(q + 35, 139) * 1.8, fseed + q * 7, gcol[0], gcol[1]);
+        // Травинки на плите
+        if (!inward && bi !== BIOME_SNOW && bi !== BIOME_VOLCANIC && bi !== BIOME_VOID) {
+          const gcol = bi === BIOME_AUTUMN ? ['rgba(232, 196, 108, 0.84)', 'rgba(190, 146, 72, 0.78)'] : ['rgba(132, 204, 134, 0.86)', 'rgba(76, 150, 96, 0.8)'];
+          const gn = 1 + (q % 2);
+          for (let g = 0; g < gn; g++) {
+            grass(cxp + (hh(q + 33 + g, 137) - 0.5) * cr * 1.2, cyp - cr * 0.28 + g * 0.8, 3.0 + hh(q + 35 + g, 139) * 1.8, fseed + q * 7 + g * 3, gcol[0], gcol[1]);
+          }
         }
-        // Свисающий в провал корешок у края
-        if (q % 3 === 0) {
-          ctx.strokeStyle = bi === BIOME_SNOW ? 'rgba(80, 104, 124, 0.86)' : 'rgba(42, 28, 16, 0.86)';
-          ctx.lineWidth = 0.8; ctx.lineCap = 'round';
-          const rx0 = cxp - n[0] * side * cr * 0.7, ry0 = cyp - n[1] * side * cr * 0.5;
+        // Корешок, свисающий с плиты в разлом
+        if (q % 2 === 0) {
+          ctx.strokeStyle = bi === BIOME_SNOW ? 'rgba(86, 108, 128, 0.84)' : 'rgba(42, 28, 16, 0.88)';
+          ctx.lineWidth = 0.72; ctx.lineCap = 'round';
+          const rx0 = cxp - n[0] * side * cr * 0.55, ry0 = cyp - n[1] * side * cr * 0.4;
           ctx.beginPath(); ctx.moveTo(rx0, ry0);
-          ctx.quadraticCurveTo(rx0 - n[0] * side * 1.5, ry0 - n[1] * side * 1.8 + 2, rx0 - n[0] * side * 0.7, ry0 - n[1] * side * 0.8 + 4.0);
+          ctx.quadraticCurveTo(rx0 - n[0] * side * 1.3 + 0.5, ry0 - n[1] * side * 1.4 + 2.2, rx0 - n[0] * side * 0.6, ry0 - n[1] * side * 0.7 + 4.6);
           ctx.stroke();
         }
       }
-      // Светлая грань по верхнему бортику (отдельными штрихами, чтобы край не был ровным)
+      // 5) Мелкая земляная крошка и камешки по внешней кромке
+      for (let q = 0; q < 10; q++) {
+        const idx = Math.floor(hh(q + 61, 151) * (pn - 1));
+        const side = hh(q + 63, 157) > 0.5 ? 1 : -1;
+        const p = pts[idx], n = normals[idx];
+        const rr = 1.2 + hh(q + 65, 163) * 1.5;
+        const dx = p.x + n[0] * side * (widths[idx] + rimW + 1.4 + hh(q + 67, 167) * 2.6);
+        const dy = p.y + n[1] * side * (widths[idx] + rimW + 1.4 + hh(q + 69, 173) * 2.6);
+        if (!fissureTileClear(dx, dy)) continue;
+        rock(dx, dy, rr, rockPal, fseed + q * 31 + 7, bi === BIOME_SNOW && q % 2 === 0 ? 'rgba(248, 252, 255, 0.9)' : null);
+      }
+      // 6) Светлая грань по верхнему бортику отдельными штрихами
       ctx.save();
-      ctx.strokeStyle = rimPal[0]; ctx.globalAlpha = 0.62; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-      for (let q = 0; q < 5; q++) {
-        const i0 = Math.floor(hh(q + 41, 149) * (outerL.length - 4));
-        const len = 2 + Math.floor(hh(q + 43, 151) * 3);
-        ctx.lineWidth = 0.75 + hh(q + 45, 157) * 0.55;
+      ctx.strokeStyle = rimPal[0]; ctx.globalAlpha = 0.38; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      for (let q = 0; q < 6; q++) {
+        const i0 = Math.floor(hh(q + 41, 149) * (outerL.length - 5));
+        const len = 2 + Math.floor(hh(q + 43, 151) * 4);
+        ctx.lineWidth = 0.65 + hh(q + 45, 157) * 0.5;
         ctx.beginPath();
         for (let j = 0; j < len && i0 + j < outerL.length; j++) {
           if (j === 0) ctx.moveTo(outerL[i0 + j][0], outerL[i0 + j][1]); else ctx.lineTo(outerL[i0 + j][0], outerL[i0 + j][1]);
@@ -18252,7 +18389,6 @@ Object.assign(Renderer.prototype, {
       }
       ctx.restore();
     };
-
     for (const f of getFissures()) drawFissure(f);
 
     ctx.restore();
