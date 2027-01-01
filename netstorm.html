@@ -20657,13 +20657,17 @@ Object.assign(Renderer.prototype, {
     // Боковые плавники-вуали
     fillPolygon(ctx, [[-11.5, -7 + bob], [-17.5, -2.4 + bob + Math.sin(time * 0.004 + u.bobPhase) * 1.2], [-11.5, -1.2 + bob]], hexToRgba(el.color, 0.35), hexToRgba(el.light, 0.55), 0.65);
     fillPolygon(ctx, [[11.5, -7 + bob], [17.5, -2.4 + bob - Math.sin(time * 0.004 + u.bobPhase) * 1.2], [11.5, -1.2 + bob]], hexToRgba(el.color, 0.35), hexToRgba(el.light, 0.55), 0.65);
-    // Глазки
-    ctx.fillStyle = '#102855';
-    ctx.beginPath(); ctx.arc(dir * 2.5, -5 + bob, 1.25, 0, TAU); ctx.fill();
-    ctx.beginPath(); ctx.arc(dir * 5.4, -5.4 + bob, 1.05, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath(); ctx.arc(dir * 2.8, -5.4 + bob, 0.5, 0, TAU); ctx.fill();
-    ctx.beginPath(); ctx.arc(dir * 5.7, -5.7 + bob, 0.4, 0, TAU); ctx.fill();
+    // Глаза: пара глаз остаётся на месте симметрично на куполе, а блики-зрачки
+    // смещаются в сторону движения — медуза «смотрит» по ходу, но глаза не уезжают вбок.
+    for (const s of [-1, 1]) {
+      const ex = s * 2.8;
+      ctx.fillStyle = '#102855';
+      ctx.beginPath(); ctx.ellipse(ex, -5.2 + bob, 1.35, 1.55, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#eaf8ff';
+      ctx.beginPath(); ctx.arc(ex + dir * 0.5, -5.55 + bob, 0.5, 0, TAU); ctx.fill();
+      ctx.fillStyle = 'rgba(235, 252, 255, 0.45)';
+      ctx.beginPath(); ctx.arc(ex - dir * 0.42, -4.85 + bob, 0.28, 0, TAU); ctx.fill();
+    }
     ctx.restore();
   },
 
