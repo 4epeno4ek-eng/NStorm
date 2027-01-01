@@ -5270,19 +5270,64 @@ class Unit extends Entity {
           // Воздушный шлейф: вместо мутных «пуков» — яркие искры/частицы в цвете стихии юнита.
           const el = ELEMENTS[this.element] || ELEMENTS.sun;
           const dirBack = this.facing || 1;
+          // Точка вылета шлейфа берётся из геометрии отрисовки каждого летающего юнита
+          // (с учётом тех же bob/наклона/масштаба по направлению, что и в draw-функциях):
+          // горелка шара, кормовой винт дирижабля, хвост/задняя кромка корпуса и т.д.
+          const time = g.time;
+          const ph = this.bobPhase || 0;
           let tx, ty;
-          if (this.kind === 'air_balloon') {
-            // Воздушный шар: искры вылетают из горелки под оболочкой (а не из середины шара).
-            tx = this.x - dirBack * 1;
-            ty = this.y - 11;
-          } else if (this.kind === 'airship') {
-            // Дирижабль: шлейф тянется от кормового винта (локальная точка -24, -8).
-            tx = this.x - dirBack * 24;
-            ty = this.y - 8;
-          } else {
-            const oy = this.kind === 'gargoyle' ? 11 : (this.kind === 'astral_ray' ? 8 : (this.kind === 'manowar' ? 10 : (this.kind === 'phantom' ? 8 : (this.kind === 'ice_falcon' ? 9 : 6))));
-            tx = this.x - dirBack * 8;
-            ty = this.y - oy + 3;
+          switch (this.kind) {
+            case 'air_balloon': {
+              // Горелка под оболочкой; шар не зеркалится по направлению.
+              const bob = Math.sin(time * 0.0018 + ph) * 1.6 + Math.sin(time * 0.006 + ph) * 0.8;
+              tx = this.x; ty = this.y - 11 + bob;
+              break;
+            }
+            case 'airship': {
+              // Кормовой винт в локальных координатах (-24, -8 + bob*0.3) с наклоном корпуса.
+              const bob = Math.sin(time * 0.003 + ph) * 1.4;
+              const a = -0.035, lx = -24, ly = -8 + bob * 0.3;
+              tx = this.x + dirBack * (lx * Math.cos(a) - ly * Math.sin(a));
+              ty = this.y + (lx * Math.sin(a) + ly * Math.cos(a));
+              break;
+            }
+            case 'whirligig': {
+              // Кончик хвоста-флюгера (-16, 6) от точки отрисовки (0, -4 + bob).
+              const bob = Math.sin(time * 0.005 + ph) * 1.6;
+              tx = this.x - dirBack * 15.5; ty = this.y + 2 + bob;
+              break;
+            }
+            case 'manowar': {
+              // Задние щупальца под куполом (купол симметричен, без зеркалирования).
+              const bob = Math.sin(time * 0.0032 + ph) * 2.1;
+              tx = this.x - dirBack * 5.5; ty = this.y + 8 + bob;
+              break;
+            }
+            case 'astral_ray': {
+              // Задняя вершина ромба (-8, -2) от точки отрисовки (0, -6 + bob).
+              const bob = Math.sin(time * 0.005 + ph) * 2.2;
+              tx = this.x - dirBack * 8; ty = this.y - 8 + bob;
+              break;
+            }
+            case 'gargoyle': {
+              // Задняя кромка тела (-8.5, 2) от точки отрисовки (0, -8 + bob).
+              const bob = Math.sin(time * 0.004 + ph) * 2;
+              tx = this.x - dirBack * 8.5; ty = this.y - 6 + bob;
+              break;
+            }
+            case 'phantom': {
+              // Задний край плаща (-7.5, 6) от точки отрисовки (0, -4 + bob).
+              const bob = Math.sin(time * 0.007 + ph) * 2;
+              tx = this.x - dirBack * 7.5; ty = this.y + 2 + bob;
+              break;
+            }
+            case 'ice_falcon': {
+              // Задняя кромка тела (-6.5, 1) от точки отрисовки (0, -8 + bob).
+              const bob = Math.sin(time * 0.006 + ph) * 1.8;
+              tx = this.x - dirBack * 6.5; ty = this.y - 7 + bob;
+              break;
+            }
+            default: tx = this.x - dirBack * 8; ty = this.y - 6; break;
           }
           // Короткие искры-штрихи, летящие назад по ходу движения
           g.effects.burst(tx, ty, 3, {
@@ -18246,11 +18291,13 @@ Object.assign(Renderer.prototype, {
     const bob = Math.sin(time * 0.005 + u.bobPhase) * 1.6;
     const sf = u.slowFactor ? u.slowFactor() : 1;
     const spin = time * 0.016 * sf + u.bobPhase;
+    const dir = u.facing || 1;
 
     ctx.save();
     ctx.fillStyle = 'rgba(2, 6, 14, 0.22)';
     ctx.beginPath(); ctx.ellipse(u.x, u.y + 8, 9, 3.2, 0, 0, TAU); ctx.fill();
     ctx.translate(u.x, u.y - 4 + bob);
+    ctx.scale(dir, 1);
     // Винт (вращается быстро)
     for (let pass = 0; pass < 2; pass++) {
       ctx.save();
@@ -18274,9 +18321,9 @@ Object.assign(Renderer.prototype, {
     fillRoundRect(ctx, -4, 2, 8, 2.2, 1.1, col.main, null);
     // Глазок-фонарь
     ctx.fillStyle = col.light;
-    ctx.beginPath(); ctx.arc((u.facing || 1) * 3.2, 2, 1.7, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(3.2, 2, 1.7, 0, TAU); ctx.fill();
     ctx.fillStyle = '#233246';
-    ctx.beginPath(); ctx.arc((u.facing || 1) * 3.6, 2, 0.8, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(3.6, 2, 0.8, 0, TAU); ctx.fill();
     // Хвостик-флюгер
     ctx.strokeStyle = el.color; ctx.lineWidth = 1.4;
     ctx.beginPath(); ctx.moveTo(-7, 4); ctx.lineTo(-13, 6.5); ctx.stroke();
