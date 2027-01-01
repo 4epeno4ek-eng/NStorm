@@ -11626,36 +11626,118 @@ function drawStarShape(ctx, cx, cy, rOuter, rInner, points, rot, fill, stroke) {
  * Пучок травы на кромке острова: несколько изогнутых травинок с тёмной обводкой,
  * цветными бликами и мелкими семенами/искрами на кончиках (cols = [тёмный, средний, светлый, тень, семена]).
  */
-function drawGrassTuft(ctx, x, y, h, cols, lean = 0, seed = 0) {
+function drawGrassTuft(ctx, x, y, h, cols, lean = 0, seed = 0, overhang = 0) {
   if (!(h > 1)) return;
   ctx.save();
   ctx.translate(x, y);
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   // Мягкая тень у основания (угловатая, без крупных овалов)
-  fillPolygon(ctx, [[-h * 0.46, 0.2], [-h * 0.12, -h * 0.1], [h * 0.42, 0.15], [h * 0.08, h * 0.26]], cols[3] || 'rgba(4, 12, 10, 0.28)', null);
-  const n = 5 + (Math.abs(Math.floor(seed * 7)) % 2);
-  for (let i = 0; i < n; i++) {
-    const f = (i + 0.5) / n - 0.5;
-    const bend = lean + f * 0.55;
-    const bx = f * h * 0.5;
-    const bh = h * (0.72 + 0.28 * (1 - Math.abs(f))) + (i % 2) * h * 0.12;
-    const tipX = bx + bend * h * (0.65 + Math.abs(f) * 0.3) + (i % 2 ? 0.5 : -0.5) * h * 0.08;
-    const tipY = -bh;
-    const ctrlX = bx + bend * h * 0.28;
-    const ctrlY = -bh * 0.62;
-    ctx.strokeStyle = cols[0];
-    ctx.lineWidth = Math.max(1.25, h * 0.185);
-    ctx.beginPath(); ctx.moveTo(bx, 0); ctx.quadraticCurveTo(ctrlX, ctrlY, tipX, tipY); ctx.stroke();
-    ctx.strokeStyle = i % 2 ? cols[2] : cols[1];
-    ctx.lineWidth = Math.max(0.68, h * 0.1);
-    ctx.beginPath(); ctx.moveTo(bx, 0); ctx.quadraticCurveTo(ctrlX, ctrlY, tipX, tipY); ctx.stroke();
-    // Семенная головка / светящаяся пыльца на паре травинок
-    if (cols[4] && (i === 1 || i === n - 2)) {
-      ctx.fillStyle = cols[4];
-      ctx.beginPath(); ctx.arc(tipX, tipY - 0.4, Math.max(0.65, h * 0.115), 0, TAU); ctx.fill();
+  fillPolygon(ctx, [[-h * 0.5, 0.25], [-h * 0.12, -h * 0.12], [h * 0.46, 0.18], [h * 0.08, h * 0.3]], cols[3] || 'rgba(4, 12, 10, 0.28)', null);
+  // Свисающие за кромку травинки разной длины (видны на фоне бездны и скалы)
+  if (overhang > 0) {
+    const nb = 5;
+    const baseRnd = Math.abs(Math.sin((seed + 2.3) * 12.9898) * 43758.5453) % 1;
+    for (let i = 0; i < nb; i++) {
+      const rnd = Math.abs(Math.sin((seed + 1.7) * 12.9898 + i * 78.233) * 43758.5453) % 1;
+      // Длины свисающих травинок заметно различаются: от коротких до длинных «прядей».
+      const lenK = 0.34 + rnd * 0.62 + (i === 1 ? 0.34 : 0) + (i === 3 ? 0.2 : 0) + baseRnd * 0.1;
+      const dir = (i % 2 ? 1 : -1) * (0.42 + rnd * 0.45) * overhang;
+      const ex = dir * h * (0.42 + lenK * 0.38);
+      const ey = h * lenK;
+      const cx = dir * h * (0.28 + rnd * 0.2), cy = -h * 0.26 + h * lenK * 0.1;
+      ctx.strokeStyle = cols[0]; ctx.lineWidth = Math.max(1.4, h * (0.16 + rnd * 0.05));
+      ctx.beginPath(); ctx.moveTo(dir * h * 0.07, h * 0.05); ctx.quadraticCurveTo(cx, cy, ex, ey); ctx.stroke();
+      ctx.strokeStyle = i % 2 ? cols[2] : cols[1]; ctx.lineWidth = Math.max(0.78, h * (0.088 + rnd * 0.028));
+      ctx.beginPath(); ctx.moveTo(dir * h * 0.07, h * 0.05); ctx.quadraticCurveTo(cx, cy, ex, ey); ctx.stroke();
+      if (cols[4] && (i === 1 || i === 3)) {
+        ctx.fillStyle = cols[4];
+        ctx.beginPath(); ctx.arc(ex, ey, Math.max(0.72, h * 0.12), 0, TAU); ctx.fill();
+      }
     }
   }
+  // Торчащие вверх травинки: густой веер с тёмной обводкой и бликом
+  const n = 6 + (Math.abs(Math.floor(seed * 7)) % 2);
+  for (let i = 0; i < n; i++) {
+    const f = (i + 0.5) / n - 0.5;
+    const bend = lean + f * 0.62;
+    const bx = f * h * 0.55;
+    const bh = h * (0.74 + 0.28 * (1 - Math.abs(f))) + (i % 2) * h * 0.14;
+    const tipX = bx + bend * h * (0.7 + Math.abs(f) * 0.3) + (i % 2 ? 0.55 : -0.55) * h * 0.09;
+    const tipY = -bh;
+    const ctrlX = bx + bend * h * 0.3;
+    const ctrlY = -bh * 0.62;
+    ctx.strokeStyle = cols[0];
+    ctx.lineWidth = Math.max(1.45, h * 0.2);
+    ctx.beginPath(); ctx.moveTo(bx, 0); ctx.quadraticCurveTo(ctrlX, ctrlY, tipX, tipY); ctx.stroke();
+    ctx.strokeStyle = i % 2 ? cols[2] : cols[1];
+    ctx.lineWidth = Math.max(0.82, h * 0.112);
+    ctx.beginPath(); ctx.moveTo(bx, 0); ctx.quadraticCurveTo(ctrlX, ctrlY, tipX, tipY); ctx.stroke();
+    // Семенная головка / светящаяся пыльца на нескольких травинках
+    if (cols[4] && (i === 1 || i === n - 2)) {
+      ctx.fillStyle = cols[4];
+      ctx.beginPath(); ctx.arc(tipX, tipY - 0.5, Math.max(0.78, h * 0.128), 0, TAU); ctx.fill();
+    }
+  }
+  ctx.restore();
+}
+
+/**
+ * Корневой пучок на кромке острова: ползущие по краю корни, свисающие вниз корни разной длины
+ * с ответвлениями и небольшой пучок травы сверху. Заменяет «газонную» бахрому.
+ */
+function drawEdgeRootClump(ctx, x, y, h, cols, roots, seed, lean = 0) {
+  if (!(h > 1)) return;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  const rnd = (k) => Math.abs(Math.sin((seed + 1.3) * 12.9898 + k * 78.233) * 43758.5453) % 1;
+  // Мягкая тень под корневым комом
+  fillPolygon(ctx, [[-h * 0.58, 0.24], [-h * 0.12, -h * 0.12], [h * 0.58, 0.2], [h * 0.1, h * 0.36]], cols[3] || 'rgba(4, 12, 10, 0.28)', null);
+  // Ползущие по кромке корни (влево и вправо)
+  for (const side of [-1, 1]) {
+    const len = h * (0.62 + rnd(side + 3) * 0.5);
+    const ex = side * len, ey = h * (0.04 + rnd(side + 7) * 0.24);
+    const cx = side * len * 0.5, cy = -h * (0.12 + rnd(side + 11) * 0.1);
+    ctx.strokeStyle = roots[0]; ctx.lineWidth = Math.max(2.0, h * 0.22);
+    ctx.beginPath(); ctx.moveTo(side * h * 0.08, 0.12); ctx.quadraticCurveTo(cx, cy, ex, ey); ctx.stroke();
+    ctx.strokeStyle = roots[1]; ctx.lineWidth = Math.max(1.1, h * 0.13);
+    ctx.beginPath(); ctx.moveTo(side * h * 0.08, 0.12); ctx.quadraticCurveTo(cx, cy, ex, ey); ctx.stroke();
+    ctx.strokeStyle = roots[2]; ctx.globalAlpha = 0.7; ctx.lineWidth = Math.max(0.45, h * 0.052);
+    ctx.beginPath(); ctx.moveTo(side * h * 0.12, 0.02); ctx.quadraticCurveTo(cx - side * h * 0.06, cy - h * 0.05, ex * 0.72, ey * 0.7); ctx.stroke();
+    ctx.globalAlpha = 1;
+  }
+  // Свисающие корни разной длины, некоторые с ответвлениями
+  const nr = 5;
+  for (let i = 0; i < nr; i++) {
+    const rv = rnd(i * 5 + 17);
+    const lenK = 0.52 + rv * 0.78 + (i === 1 ? 0.48 : 0) + (i === 3 ? 0.22 : 0);
+    const side = (i % 2 ? 1 : -1) * (0.4 + rv * 0.5) + lean * 0.18;
+    const drop = h * lenK;
+    const ex = side * h * (0.48 + lenK * 0.34);
+    const ey = drop;
+    const cx = side * h * (0.26 + rv * 0.16), cy = -h * 0.16 + drop * 0.12;
+    const sx = side * h * 0.08, sy = -h * 0.02;
+    ctx.strokeStyle = roots[0]; ctx.lineWidth = Math.max(1.9, h * (0.17 + rv * 0.06));
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(cx, cy, ex, ey); ctx.stroke();
+    ctx.strokeStyle = roots[1]; ctx.lineWidth = Math.max(0.95, h * (0.09 + rv * 0.035));
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(cx, cy, ex, ey); ctx.stroke();
+    ctx.strokeStyle = roots[2]; ctx.globalAlpha = 0.65; ctx.lineWidth = Math.max(0.42, h * 0.046);
+    ctx.beginPath(); ctx.moveTo(sx - side * h * 0.03, sy); ctx.quadraticCurveTo(cx - side * h * 0.07, cy, (sx + ex) * 0.5, ey * 0.52); ctx.stroke();
+    ctx.globalAlpha = 1;
+    if (lenK > 0.95 && i % 2 === 0) {
+      // Боковое ответвление корня
+      const bx = side * h * 0.28, by = drop * 0.5;
+      const fx = bx + side * h * (0.24 + rv * 0.2), fy = by + h * (0.24 + rv * 0.28);
+      ctx.strokeStyle = roots[0]; ctx.lineWidth = Math.max(1.4, h * 0.13);
+      ctx.beginPath(); ctx.moveTo(bx, by); ctx.quadraticCurveTo(bx + side * h * 0.16, by + h * 0.1, fx, fy); ctx.stroke();
+      ctx.strokeStyle = roots[1]; ctx.lineWidth = Math.max(0.72, h * 0.07);
+      ctx.beginPath(); ctx.moveTo(bx, by); ctx.quadraticCurveTo(bx + side * h * 0.16, by + h * 0.1, fx, fy); ctx.stroke();
+    }
+  }
+  // Небольшой пучок травы, растущий из корневого кома (ниже и реже, чем газонная бахрома)
+  drawGrassTuft(ctx, 0, 0.1, h * 0.56, cols, lean, seed + 0.11, 0);
   ctx.restore();
 }
 
@@ -13722,30 +13804,40 @@ class Renderer {
         ['rgba(14, 42, 28, 0.92)', 'rgba(48, 116, 66, 0.95)', 'rgba(132, 204, 110, 0.95)', 'rgba(6, 16, 10, 0.28)', 'rgba(224, 238, 172, 0.86)'],
         ['rgba(58, 92, 116, 0.92)', 'rgba(128, 176, 204, 0.94)', 'rgba(220, 244, 255, 0.95)', 'rgba(20, 36, 52, 0.22)', 'rgba(240, 252, 255, 0.92)'],
         ['rgba(86, 46, 20, 0.92)', 'rgba(158, 96, 38, 0.94)', 'rgba(230, 170, 78, 0.95)', 'rgba(20, 12, 6, 0.28)', 'rgba(250, 222, 156, 0.86)'],
-        ['rgba(24, 14, 12, 0.92)', 'rgba(68, 38, 28, 0.92)', 'rgba(136, 64, 34, 0.9)', 'rgba(4, 2, 4, 0.3)', 'rgba(238, 122, 58, 0.62)'],
+        ['rgba(24, 14, 12, 0.94)', 'rgba(92, 54, 36, 0.94)', 'rgba(178, 92, 44, 0.94)', 'rgba(4, 2, 4, 0.3)', 'rgba(252, 148, 70, 0.78)'],
         ['rgba(10, 46, 58, 0.92)', 'rgba(34, 116, 134, 0.94)', 'rgba(132, 224, 234, 0.94)', 'rgba(4, 16, 22, 0.26)', 'rgba(214, 250, 255, 0.86)'],
         ['rgba(10, 54, 24, 0.92)', 'rgba(38, 124, 52, 0.95)', 'rgba(116, 202, 92, 0.95)', 'rgba(4, 18, 8, 0.3)', 'rgba(240, 242, 160, 0.86)'],
-        ['rgba(28, 18, 50, 0.92)', 'rgba(66, 44, 110, 0.92)', 'rgba(128, 92, 184, 0.9)', 'rgba(4, 2, 10, 0.32)', 'rgba(198, 162, 236, 0.72)']
+        ['rgba(34, 22, 64, 0.94)', 'rgba(88, 60, 142, 0.94)', 'rgba(164, 124, 224, 0.94)', 'rgba(4, 2, 10, 0.32)', 'rgba(218, 184, 248, 0.82)']
       ][bi] || ['rgba(14, 42, 28, 0.92)', 'rgba(48, 116, 66, 0.95)', 'rgba(132, 204, 110, 0.95)', 'rgba(6, 16, 10, 0.28)', 'rgba(224, 238, 172, 0.86)'];
-      const grassChance = [0.8, 0.42, 0.6, 0.3, 0.46, 0.88, 0.34][bi] || 0.5;
-      const grassK = bi === BIOME_JUNGLE ? 1.22 : ((bi === BIOME_VOLCANIC || bi === BIOME_SNOW) ? 0.86 : 1);
+      const EDGE_ROOT_COLS = [
+        ['rgba(28, 19, 11, 0.96)', 'rgba(86, 60, 34, 0.96)', 'rgba(154, 112, 66, 0.92)'], // умеренный
+        ['rgba(40, 46, 58, 0.96)', 'rgba(98, 114, 134, 0.96)', 'rgba(178, 202, 222, 0.92)'], // снежный
+        ['rgba(44, 26, 12, 0.96)', 'rgba(112, 70, 32, 0.96)', 'rgba(184, 124, 60, 0.92)'], // осенний
+        ['rgba(16, 10, 10, 0.96)', 'rgba(58, 36, 28, 0.95)', 'rgba(118, 70, 46, 0.9)'], // вулканический
+        ['rgba(8, 36, 46, 0.96)', 'rgba(34, 92, 108, 0.95)', 'rgba(108, 180, 192, 0.9)'], // кристаллический
+        ['rgba(20, 36, 16, 0.96)', 'rgba(66, 92, 40, 0.95)', 'rgba(124, 154, 74, 0.9)'], // джунгли
+        ['rgba(22, 14, 40, 0.96)', 'rgba(64, 44, 106, 0.95)', 'rgba(128, 98, 184, 0.9)'] // пустота
+      ][bi] || ['rgba(28, 19, 11, 0.96)', 'rgba(86, 60, 34, 0.96)', 'rgba(154, 112, 66, 0.92)'];
+      const grassChance = [0.7, 0.56, 0.64, 0.5, 0.58, 0.78, 0.52][bi] || 0.58;
+      const grassK = bi === BIOME_JUNGLE ? 1.24 : ((bi === BIOME_VOLCANIC || bi === BIOME_SNOW) ? 0.9 : 1.04);
       if (!nS && hs(1800) < grassChance) {
-        const gn = 2 + ((hs(1801) * 3) | 0);
+        // Не газон, а корневые пучки: 1–2 на кромку, корни ползут по краю и свисают вниз разной длины
+        const gn = 1 + (hs(1801) > 0.56 ? 1 : 0);
         for (let gi = 0; gi < gn; gi++) {
-          const gx = px + 4 + hs(1802 + gi * 6) * (T - 8);
-          const gy = py + T - 1.8 + hs(1803 + gi * 6) * 1.2;
-          drawGrassTuft(ctx, gx, gy, (5.0 + hs(1804 + gi * 6) * 4.2) * grassK, EDGE_GRASS_COLS,
-            (hs(1805 + gi * 6) - 0.5) * 0.75, 1806 + gi * 6);
+          const gx = px + 6 + (gn === 1 ? hs(1802) * (T - 12) : (gi === 0 ? hs(1802) * (T * 0.4) : T * 0.56 + hs(1802) * (T * 0.32)));
+          const gy = py + T - 0.5 + hs(1803 + gi * 6) * 0.8;
+          const gs = (8.0 + hs(1804 + gi * 6) * 5.4) * grassK;
+          drawEdgeRootClump(ctx, gx, gy, gs, EDGE_GRASS_COLS, EDGE_ROOT_COLS,
+            hs(1805 + gi * 6), (hs(1806 + gi * 6) - 0.5) * 0.8);
         }
       }
-      if (!nW && hs(1810) < grassChance * 0.55) {
-        drawGrassTuft(ctx, px + 1.4, py + 6 + hs(1811) * (T - 12), (4.6 + hs(1812) * 3.2) * grassK, EDGE_GRASS_COLS, -0.8 - hs(1813) * 0.4, 1814);
+      if (!nW && hs(1810) < grassChance * 0.45) {
+        drawEdgeRootClump(ctx, px + 2.0, py + 8 + hs(1811) * (T - 16), (7.0 + hs(1812) * 4.2) * grassK,
+          EDGE_GRASS_COLS, EDGE_ROOT_COLS, hs(1813), -0.9 - hs(1814) * 0.4);
       }
-      if (!nE && hs(1820) < grassChance * 0.55) {
-        drawGrassTuft(ctx, px + T - 1.4, py + 6 + hs(1821) * (T - 12), (4.6 + hs(1822) * 3.2) * grassK, EDGE_GRASS_COLS, 0.8 + hs(1823) * 0.4, 1824);
-      }
-      if (!nN && hs(1830) < grassChance * 0.35) {
-        drawGrassTuft(ctx, px + 5 + hs(1831) * (T - 10), py + 1.8, (4.2 + hs(1832) * 2.6) * grassK, EDGE_GRASS_COLS, (hs(1833) - 0.5) * 0.6, 1834);
+      if (!nE && hs(1820) < grassChance * 0.45) {
+        drawEdgeRootClump(ctx, px + T - 2.0, py + 8 + hs(1821) * (T - 16), (7.0 + hs(1822) * 4.2) * grassK,
+          EDGE_GRASS_COLS, EDGE_ROOT_COLS, hs(1823), 0.9 + hs(1824) * 0.4);
       }
 
       // Лёгкая тень под плитой у внутренних тайлов
@@ -15613,22 +15705,14 @@ Object.assign(Renderer.prototype, {
       }
       ctx.restore();
     } else {
-      // Лиственные: round (зелёное), gold (золотая осень), spirit (светящееся бирюзовое)
-      const h = 15 * s;
-      const R = 6.6 * s;
+      // Лиственные: round (зелёное), gold (золотая осень), spirit (светящееся бирюзовое).
+      // Подробная крона: 8 объёмных шапок, ветви и корни, кора с дуплом, отдельные листья и трава у подножия.
+      const h = 15.5 * s;
+      const R = 7.4 * s;
       const cy0 = -h * 1.0;
-      // ствол с развилкой
-      ctx.strokeStyle = '#493626'; ctx.lineWidth = 2.3 * s; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(0.7 * s, -h * 0.45, 0.2 * s, cy0 + R * 0.5); ctx.stroke();
-      ctx.strokeStyle = 'rgba(28, 18, 10, 0.5)'; ctx.lineWidth = 0.6;
-      ctx.beginPath(); ctx.moveTo(0.2 * s, -2 * s); ctx.quadraticCurveTo(0.75 * s, -h * 0.35, 0.2 * s, -h * 0.55); ctx.stroke();
-      ctx.lineWidth = 1.35 * s;
-      ctx.beginPath();
-      ctx.moveTo(0.2 * s, cy0 + R * 0.55); ctx.lineTo(-3.0 * s, cy0);
-      ctx.moveTo(0.2 * s, cy0 + R * 0.45); ctx.lineTo(3.2 * s, cy0 - 0.8 * s);
-      ctx.stroke();
+      const cx0 = sway * 1.25 + sway2 * 0.4;
       let cols;
-      // Цвета крон по биому (temperate / snow / autumn / volcanic / crystal / jungle)
+      // Цвета крон по биому (temperate / snow / autumn / volcanic / crystal / jungle / void)
       if (tr.kind === 'gold') {
         if (bi === BIOME_VOLCANIC) cols = ['#4a1f16', '#8a3218', '#d9541e', '#ffb04a'];       // «огненное» дерево вулканов
         else if (bi === BIOME_SNOW) cols = ['#5e6b58', '#8a9a7a', '#b9c9a6', '#e6f0d8'];      // заиндевелое
@@ -15639,7 +15723,6 @@ Object.assign(Renderer.prototype, {
           ? ['#3a160f', '#7a2a12', '#c84818', '#ff9a3a']
           : ['#0f3f4f', '#186277', '#2a93a6', '#72d8e2'];
       } else {
-        // Лиственные (round)
         if (bi === BIOME_VOLCANIC) cols = ['#2a2320', '#44352c', '#5e4736', '#86603e'];
         else if (bi === BIOME_SNOW) cols = ['#1f4448', '#2c5f60', '#3f837c', '#7fc2b0'];
         else if (bi === BIOME_AUTUMN) cols = tr.tint === 'red' ? ['#3e2a1c', '#7a3d22', '#b35a2a', '#e0913e'] : ['#33401f', '#556026', '#7d8a36', '#b3b95a'];
@@ -15648,46 +15731,136 @@ Object.assign(Renderer.prototype, {
         else if (bi === BIOME_VOID) cols = ['#241742', '#33225a', '#493378', '#725aa0'];
         else cols = ['#13372e', '#1f5542', '#2f7a58', '#58a676'];
       }
-      const cx0 = sway * 1.25 + sway2 * 0.4;
+      const trunkCol = bi === BIOME_SNOW ? '#584a3e' : (bi === BIOME_VOID ? '#2c2344' : (bi === BIOME_VOLCANIC ? '#33201a' : '#4a3524'));
+      const trunkHi = bi === BIOME_SNOW ? 'rgba(230, 240, 248, 0.30)' : (bi === BIOME_VOID ? 'rgba(190, 160, 236, 0.26)' : 'rgba(226, 188, 130, 0.30)');
+      // Корни у подножия
+      ctx.strokeStyle = 'rgba(18, 12, 8, 0.55)'; ctx.lineWidth = 2.4 * s; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-2.7 * s, 0.6 * s); ctx.quadraticCurveTo(-1.3 * s, -0.8 * s, -0.6 * s, -2.0 * s);
+      ctx.moveTo(2.9 * s, 0.7 * s); ctx.quadraticCurveTo(1.3 * s, -0.8 * s, 0.7 * s, -2.1 * s);
+      ctx.stroke();
+      // Ствол с расширением у основания
+      ctx.fillStyle = trunkCol;
+      ctx.beginPath();
+      ctx.moveTo(-2.15 * s, 0.85 * s);
+      ctx.quadraticCurveTo(-1.2 * s, -h * 0.18, -0.88 * s, -h * 0.42);
+      ctx.lineTo(0.92 * s, -h * 0.42);
+      ctx.quadraticCurveTo(1.02 * s, -h * 0.16, 2.15 * s, 0.85 * s);
+      ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(14, 9, 6, 0.48)'; ctx.lineWidth = 0.65; ctx.stroke();
+      // Светлая грань ствола, борозды коры и дупло
+      ctx.strokeStyle = trunkHi; ctx.lineWidth = 1.0 * s;
+      ctx.beginPath(); ctx.moveTo(-0.58 * s, -1.4 * s); ctx.quadraticCurveTo(-0.52 * s, -h * 0.25, -0.36 * s, -h * 0.4); ctx.stroke();
+      ctx.strokeStyle = 'rgba(20, 12, 8, 0.5)'; ctx.lineWidth = 0.6 * s; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0.12 * s, -1.2 * s); ctx.lineTo(0.38 * s, -3.3 * s);
+      ctx.moveTo(-0.88 * s, -2.4 * s); ctx.lineTo(-0.56 * s, -4.5 * s);
+      ctx.moveTo(0.88 * s, -2.0 * s); ctx.lineTo(0.58 * s, -4.2 * s);
+      ctx.moveTo(-0.2 * s, -5.6 * s); ctx.lineTo(0.05 * s, -7.2 * s);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(14, 9, 6, 0.66)';
+      ctx.beginPath(); ctx.ellipse(0.32 * s, -5.1 * s, 0.72 * s, 1.15 * s, 0.15, 0, TAU); ctx.fill();
+      ctx.strokeStyle = trunkHi; ctx.lineWidth = 0.45 * s;
+      ctx.beginPath(); ctx.ellipse(0.22 * s, -5.15 * s, 0.38 * s, 0.62 * s, 0.15, Math.PI * 0.6, Math.PI * 1.7); ctx.stroke();
+      // Ветви, уходящие в крону
+      ctx.strokeStyle = trunkCol; ctx.lineWidth = 1.75 * s; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(0.1 * s, -h * 0.46);
+      ctx.quadraticCurveTo(-2.0 * s, -h * 0.62, -4.2 * s, -h * 0.78);
+      ctx.moveTo(0.15 * s, -h * 0.46);
+      ctx.quadraticCurveTo(2.2 * s, -h * 0.60, 4.4 * s, -h * 0.76);
+      ctx.moveTo(0.0, -h * 0.55);
+      ctx.quadraticCurveTo(-0.6 * s, -h * 0.78, -1.5 * s, -h * 0.98);
+      ctx.moveTo(0.15 * s, -h * 0.55);
+      ctx.quadraticCurveTo(0.9 * s, -h * 0.8, 1.9 * s, -h * 0.94);
+      ctx.stroke();
+      ctx.strokeStyle = trunkHi; ctx.lineWidth = 0.55 * s;
+      ctx.beginPath();
+      ctx.moveTo(0.0, -h * 0.49); ctx.quadraticCurveTo(-1.9 * s, -h * 0.64, -3.8 * s, -h * 0.78);
+      ctx.moveTo(0.2 * s, -h * 0.49); ctx.quadraticCurveTo(2.0 * s, -h * 0.62, 3.9 * s, -h * 0.76);
+      ctx.stroke();
+      // Восемь перекрывающихся объёмных шапок листвы
       const blobs = [
-        [cx0 - R * 0.62, cy0 + R * 0.18, R * 0.72],
-        [cx0 + R * 0.62, cy0 + R * 0.22, R * 0.68],
-        [cx0 - R * 0.08, cy0 - R * 0.42, R * 0.8],
-        [cx0 + R * 0.14, cy0 + R * 0.52, R * 0.64],
-        [cx0 - R * 0.02, cy0 + R * 0.02, R * 0.9]
+        [cx0 - R * 0.68, cy0 + R * 0.26, R * 0.62],
+        [cx0 + R * 0.68, cy0 + R * 0.30, R * 0.60],
+        [cx0 - R * 0.44, cy0 - R * 0.28, R * 0.64],
+        [cx0 + R * 0.42, cy0 - R * 0.24, R * 0.62],
+        [cx0 - R * 0.04, cy0 - R * 0.58, R * 0.60],
+        [cx0 - R * 0.22, cy0 + R * 0.56, R * 0.56],
+        [cx0 + R * 0.34, cy0 + R * 0.58, R * 0.52],
+        [cx0 - R * 0.04, cy0 + R * 0.02, R * 0.86]
       ];
       // тёмная подложка-контур
       for (const bl of blobs) {
         ctx.fillStyle = cols[0];
-        ctx.beginPath(); ctx.arc(bl[0], bl[1], bl[2] + 0.8, 0, TAU); ctx.fill();
+        ctx.beginPath(); ctx.arc(bl[0], bl[1], bl[2] + 0.9, 0, TAU); ctx.fill();
       }
-      // объёмные шапки листвы
+      // объёмные шапки листвы с четырёхступенчатым градиентом
       for (const bl of blobs) {
         const bx = bl[0], by = bl[1], br = bl[2];
-        const g = ctx.createRadialGradient(bx - br * 0.32, by - br * 0.36, br * 0.08, bx, by, br);
-        g.addColorStop(0, cols[3]); g.addColorStop(0.5, cols[2]); g.addColorStop(1, cols[1]);
+        const g = ctx.createRadialGradient(bx - br * 0.34, by - br * 0.38, br * 0.06, bx, by, br);
+        g.addColorStop(0, cols[3]); g.addColorStop(0.38, cols[2]); g.addColorStop(0.78, cols[1]); g.addColorStop(1, cols[0]);
         ctx.fillStyle = g;
         ctx.beginPath(); ctx.arc(bx, by, br, 0, TAU); ctx.fill();
       }
-      // Тень в нижней части кроны, листовые мазки и трава у подножия
-      ctx.fillStyle = 'rgba(4, 16, 14, 0.2)';
-      ctx.beginPath(); ctx.ellipse(cx0 + R * 0.16, cy0 + R * 0.62, R * 0.78, R * 0.42, 0.12, 0, TAU); ctx.fill();
-      for (let i = 0; i < 7; i++) {
-        const a = tr.seed * 0.37 + i * 1.31 + Math.sin(t * 0.0014 + i + tr.ph) * 0.06;
-        const rr = R * (0.28 + (i % 3) * 0.22);
-        ctx.fillStyle = i % 3 === 0 ? 'rgba(255, 255, 255, 0.2)' : cols[3];
-        ctx.globalAlpha = i % 3 === 0 ? 0.55 : 0.4;
-        ctx.beginPath(); ctx.ellipse(cx0 + Math.cos(a) * rr, cy0 + Math.sin(a) * rr * 0.72, R * 0.2, R * 0.1, a, 0, TAU); ctx.fill();
+      // Тень в нижней части кроны
+      ctx.fillStyle = 'rgba(4, 16, 14, 0.22)';
+      ctx.beginPath(); ctx.ellipse(cx0 + R * 0.14, cy0 + R * 0.62, R * 0.8, R * 0.43, 0.12, 0, TAU); ctx.fill();
+      // Отдельные листья и мазки внутри кроны
+      for (let i = 0; i < 18; i++) {
+        const a = tr.seed * 0.37 + i * 0.91 + Math.sin(t * 0.0016 + i + tr.ph) * 0.07;
+        const rr = R * (0.18 + ((i * 7) % 5) * 0.15);
+        const lx = cx0 + Math.cos(a) * rr, ly = cy0 - R * 0.04 + Math.sin(a) * rr * 0.74;
+        const ll = R * (0.11 + (i % 3) * 0.05);
+        ctx.save();
+        ctx.translate(lx, ly);
+        ctx.rotate(a + (i % 2 ? 0.7 : -0.6));
+        ctx.fillStyle = i % 4 === 0 ? cols[3] : (i % 4 === 1 ? cols[2] : (i % 4 === 2 ? 'rgba(255,255,255,0.16)' : cols[3]));
+        ctx.globalAlpha = i % 4 === 2 ? 0.6 : 0.78;
+        ctx.beginPath(); ctx.ellipse(0, 0, ll, ll * 0.48, 0, 0, TAU); ctx.fill();
+        ctx.strokeStyle = 'rgba(8, 24, 16, 0.35)'; ctx.lineWidth = 0.45; ctx.globalAlpha = 0.62;
+        ctx.beginPath(); ctx.moveTo(-ll * 0.8, 0); ctx.lineTo(ll * 0.8, 0); ctx.stroke();
+        ctx.restore();
       }
       ctx.globalAlpha = 1;
-      ctx.strokeStyle = 'rgba(90, 146, 82, 0.78)'; ctx.lineWidth = 0.85; ctx.lineCap = 'round';
+      // Листочки по краю кроны, ломающие ровный силуэт
+      for (let i = 0; i < 10; i++) {
+        const a = tr.seed * 0.51 + i * 0.83 + Math.sin(t * 0.0018 + i * 1.3 + tr.ph) * 0.05;
+        const rr = R * (0.92 + (i % 3) * 0.06);
+        const lx = cx0 + Math.cos(a) * rr, ly = cy0 + Math.sin(a) * rr * 0.76 - R * 0.03;
+        const ang = a + (i % 2 ? 0.9 : -0.9);
+        ctx.save();
+        ctx.translate(lx, ly);
+        ctx.rotate(ang);
+        ctx.fillStyle = i % 2 ? cols[2] : cols[3];
+        ctx.strokeStyle = cols[0]; ctx.lineWidth = 0.55;
+        ctx.beginPath(); ctx.ellipse(0, 0, R * 0.105, R * 0.052, 0, 0, TAU); ctx.fill(); ctx.stroke();
+        ctx.restore();
+      }
+      // Мягкий блик на верхних шапках
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+      ctx.beginPath(); ctx.ellipse(cx0 - R * 0.28, cy0 - R * 0.48, R * 0.34, R * 0.16, -0.35, 0, TAU); ctx.fill();
+      // Трава у подножия в цветах биома
+      ctx.strokeStyle = cols[1]; ctx.lineWidth = 0.85; ctx.lineCap = 'round'; ctx.globalAlpha = 0.82;
       ctx.beginPath();
-      for (let i = 0; i < 4; i++) {
-        const gx = (-2.6 + i * 1.7) * s;
-        ctx.moveTo(gx, 0.8 * s); ctx.quadraticCurveTo(gx - 0.9 * s, -1.4 * s, gx - 1.5 * s, -2.8 * s);
-        ctx.moveTo(gx + 0.3 * s, 0.8 * s); ctx.quadraticCurveTo(gx + 0.9 * s, -1.2 * s, gx + 1.6 * s, -2.2 * s);
+      for (let i = 0; i < 6; i++) {
+        const gx = (-3.3 + i * 1.32) * s;
+        ctx.moveTo(gx, 0.85 * s); ctx.quadraticCurveTo(gx - 0.85 * s, -1.4 * s, gx - 1.5 * s, -2.9 * s);
+        ctx.moveTo(gx + 0.35 * s, 0.85 * s); ctx.quadraticCurveTo(gx + 0.9 * s, -1.2 * s, gx + 1.55 * s, -2.2 * s);
       }
       ctx.stroke();
+      ctx.globalAlpha = 1;
+      // Опавшие листья под осенними и золотыми деревьями
+      if (bi === BIOME_AUTUMN || tr.kind === 'gold') {
+        for (let i = 0; i < 4; i++) {
+          const a = tr.seed * 0.3 + i * 1.7;
+          const lx = Math.cos(a) * 4.6 * s, ly = (0.3 + (i % 2) * 0.9) * s;
+          ctx.fillStyle = i % 2 ? cols[3] : cols[2];
+          ctx.globalAlpha = 0.8;
+          ctx.beginPath(); ctx.ellipse(lx, ly, 1.4 * s, 0.65 * s, a, 0, TAU); ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+      }
       // Светящееся дерево: мягкий ореол вокруг кроны
       if (tr.kind === 'spirit') {
         ctx.save();
@@ -15701,11 +15874,11 @@ Object.assign(Renderer.prototype, {
       }
       // Золотые деревья: светлые «солнечные» листочки в кроне (без светящихся точек-«глаз»)
       if (tr.kind === 'gold' && bi !== BIOME_VOLCANIC) {
-        ctx.fillStyle = 'rgba(255, 246, 190, 0.5)';
-        for (let i = 0; i < 4; i++) {
-          const a = tr.seed * 0.5 + i * 1.7 + Math.sin(t * 0.0012 + i + tr.ph) * 0.12;
+        ctx.fillStyle = 'rgba(255, 246, 190, 0.52)';
+        for (let i = 0; i < 6; i++) {
+          const a = tr.seed * 0.5 + i * 1.05 + Math.sin(t * 0.0012 + i + tr.ph) * 0.12;
           ctx.beginPath();
-          ctx.ellipse(cx0 + Math.cos(a) * R * 0.52, cy0 + Math.sin(a) * R * 0.4, R * 0.16, R * 0.09, a, 0, TAU);
+          ctx.ellipse(cx0 + Math.cos(a) * R * 0.56, cy0 + Math.sin(a) * R * 0.44, R * 0.17, R * 0.09, a, 0, TAU);
           ctx.fill();
         }
       }
