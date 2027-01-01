@@ -4337,6 +4337,8 @@ class EffectSystem {
     this.floats = [];
     this.scorches = [];
     this.shots = [];
+    // Короткие «призраки» погибших юнитов (анимация растворения/падения).
+    this.deaths = [];
     // Аддитивные вспышки-свечения, полноэкранные вспышки и отложенные визуальные события.
     this.glows = [];
     this.screenFlashes = [];
@@ -4350,6 +4352,7 @@ class EffectSystem {
     this.floats.length = 0;
     this.scorches.length = 0;
     this.shots.length = 0;
+    this.deaths.length = 0;
     this.glows.length = 0;
     this.screenFlashes.length = 0;
     this.delayed.length = 0;
@@ -4431,6 +4434,23 @@ class EffectSystem {
     if (this.particles.length > 650) this.particles.splice(0, this.particles.length - 650);
   }
 
+  /** Снимок юнита для короткой анимации смерти (растворение/падение поверх мира). */
+  unitDeath(u) {
+    if (!u || !u.kind) return;
+    this.deaths.push({
+      born: this.game.time, ttl: 360,
+      kind: u.kind, faction: u.faction, x: u.x, y: u.y,
+      facing: u.facing || 1, bobPhase: u.bobPhase || 0,
+      element: u.element || 'sun', domain: u.domain || 'ground',
+      isAir: !!u.isAir, id: u.id || 0, moving: false,
+      carrying: null, carryingPriest: null,
+      alive: true, hp: 1, maxHp: 1,
+      isStealthed: false, isStasis: false, isFrozen: false,
+      lastHurtFxAt: -1e9, attackFxAt: -1e9, lastDamagedAt: -1e9, stunned: false
+    });
+    if (this.deaths.length > 40) this.deaths.shift();
+  }
+
   scorch(x, y, rx, ry, ttl, color = 'rgba(4, 7, 16, 0.5)') {
     this.scorches.push({ x, y, rx, ry, ttl, color, born: this.game.time });
     if (this.scorches.length > 40) this.scorches.shift();
@@ -4444,6 +4464,7 @@ class EffectSystem {
     if (this.floats.length) this.floats = this.floats.filter(alive);
     if (this.scorches.length) this.scorches = this.scorches.filter(alive);
     if (this.shots.length) this.shots = this.shots.filter(alive);
+    if (this.deaths.length) this.deaths = this.deaths.filter(alive);
     if (this.glows.length) this.glows = this.glows.filter(alive);
     if (this.screenFlashes.length) this.screenFlashes = this.screenFlashes.filter(alive);
     if (this.delayed.length) {
@@ -5196,6 +5217,7 @@ class Unit extends Entity {
 
     // Автономные летуны
     this.attackCooldown = Math.random() * 0.4;
+    this.attackFxAt = -1e9;
     this.autoTarget = null;
     this.patrolX = x;
     this.patrolY = y;
@@ -7589,6 +7611,7 @@ class Game {
 
   autonomousAttack(source, target, damage, style) {
     if (!source || !source.alive || !target || !target.alive) return;
+    source.attackFxAt = this.time;
     const styleEl = { jelly: 'rain', drone: 'sun', gargoyle: 'earth', phantom: 'void', falcon: 'ice' }[style] || 'sun';
     const ex = ELEMENTS[styleEl] || ELEMENTS.sun;
     const a = style === 'jelly'
@@ -8271,6 +8294,7 @@ class Game {
   /* ------------------------- ФАНТОМ: УДАР ПО ПУШКЕ ------------------------- */
   phantomStrike(unit, target) {
     if (!unit || !unit.alive || !target || !target.alive) return;
+    unit.attackFxAt = this.time;
     const el = ELEMENTS.void;
     this.effects.ring(target.x, target.y, 4, 32, 380, el.color, 2.4, true);
     this.effects.burst(target.x, target.y, 16, {
@@ -8284,7 +8308,8 @@ class Game {
       this.effects.float(target.x, target.topAnchorY - 14, 'ОТКЛЮЧЕНО 8 С', el.light, { ttl: 1400, size: 12 });
     }
     this.sound.play('zap');
-    // Фантом исчезает (без взрыва и без падения).
+    // Фантом исчезает (без взрыва и без падения) — с коротким призрачным шлейфом.
+    this.effects.unitDeath(unit);
     unit.alive = false;
     unit.path = null;
     unit.carryingPriest = null;
@@ -9376,6 +9401,7 @@ class Game {
     if (unit.kind === 'gargoyle') this.gargoyleFallImpact(unit);
     if (unit.carryingPriest) this.dropPriestFromCarrier(unit, reason);
     if (unit.targetOrb && unit.targetOrb.claimedBy === unit) unit.targetOrb.claimedBy = null;
+    this.effects.unitDeath(unit);
     unit.alive = false;
     unit.path = null;
     unit.carrying = null;
@@ -17642,8 +17668,31 @@ Object.assign(Renderer.prototype, {
    ========================================================================== */
 Object.assign(Renderer.prototype, {
   drawUnits(ctx, time, zoom) {
-    const units = this.game.units.filter(u => u.alive && !u.carriedBy && !u.sacrificed && !u.falling).sort((a, b) => a.y - b.y);
-    for (const u of units) this.drawUnit(ctx, u, time, zoom);
+    const game = this.game;
+    const units = game.units.filter(u => u.alive && !u.carriedBy && !u.sacrificed && !u.falling);
+    const deaths = (game.effects && game.effects.deaths) || [];
+    // Юниты и их «призраки» смерти рисуются в единой сортировке по глубине.
+    const items = [];
+    for (const u of units) items.push({ y: u.y, unit: u });
+    for (const d of deaths) {
+      if (time - d.born < d.ttl) items.push({ y: d.y, death: d });
+    }
+    items.sort((a, b) => a.y - b.y);
+    for (const it of items) {
+      if (it.unit) { this.drawUnit(ctx, it.unit, time, zoom); continue; }
+      const d = it.death;
+      const p = clamp((time - d.born) / d.ttl, 0, 1);
+      const cx = d.x, cy = d.y - (d.isAir ? 7 : 2);
+      ctx.save();
+      ctx.globalAlpha = (1 - p) * (1 - p * 0.35);
+      ctx.translate(cx, cy - p * (d.isAir ? 12 : 5));
+      ctx.rotate((d.isAir ? 0.55 : 0.24) * p * (d.facing || 1));
+      const sc = 1 - 0.34 * p;
+      ctx.scale(sc, sc);
+      ctx.translate(-cx, -cy);
+      this.drawUnit(ctx, d, time, zoom);
+      ctx.restore();
+    }
   },
 
   unitBarTop(u) {
@@ -17689,6 +17738,17 @@ Object.assign(Renderer.prototype, {
     ctx.save();
     // Стелс Астрального луча: полупрозрачность, пока не несёт кристалл или Жреца.
     if (u.isStealthed) ctx.globalAlpha *= 0.28;
+    // Анимация атаки: короткий рывок к цели и лёгкое сжатие/растяжение силуэта.
+    const atkAge = time - (u.attackFxAt === undefined ? -1e9 : u.attackFxAt);
+    if (atkAge >= 0 && atkAge < 260) {
+      const ap = atkAge / 260;
+      const k = Math.sin(ap * Math.PI);
+      const amp = u.kind === 'gargoyle' ? 10 : (u.kind === 'ice_falcon' ? 8 : (u.kind === 'whirligig' ? 5 : 3));
+      ctx.translate((u.facing || 1) * amp * k, 0);
+      ctx.translate(u.x, u.y - 6);
+      ctx.scale(1 + 0.06 * k, 1 - 0.05 * k);
+      ctx.translate(-u.x, -(u.y - 6));
+    }
     switch (u.kind) {
       case 'golem': this.drawGolem(ctx, u, time); break;
       case 'skater': this.drawSkater(ctx, u, time); break;
@@ -17707,6 +17767,28 @@ Object.assign(Renderer.prototype, {
       case 'ice_falcon': this.drawIceFalcon(ctx, u, time); break;
     }
     ctx.restore();
+    // Дым и искры у тяжело раненного юнита — визуальный сигнал, что пора отступать или лечить.
+    const hpRatio = u.maxHp > 0 ? u.hp / u.maxHp : 1;
+    if (u.alive && hpRatio < 0.38 && u.kind !== 'priest') {
+      const t = time * 0.001;
+      const seed = (u.id || 0) * 0.73;
+      const baseY = u.y + (u.isAir ? -10 : 0) - 14;
+      ctx.save();
+      for (let i = 0; i < 3; i++) {
+        const ph = (t * 0.55 + i * 0.37 + seed) % 1;
+        const px = u.x + Math.sin(ph * 5 + i * 2.1 + seed) * (3 + ph * 4);
+        const py = baseY - ph * 15;
+        const a = Math.sin(ph * Math.PI) * 0.34;
+        ctx.fillStyle = 'rgba(48, 52, 64, ' + a.toFixed(3) + ')';
+        ctx.beginPath(); ctx.arc(px, py, 2.1 + ph * 3.2, 0, TAU); ctx.fill();
+      }
+      const fl = 0.55 + 0.45 * Math.sin(time * 0.014 + seed * 9);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.32 + 0.28 * fl;
+      const r = 5 + fl * 2.5;
+      ctx.drawImage(hexGlowSprite('#ff9d3d'), u.x - r, baseY + 4 - r, r * 2, r * 2);
+      ctx.restore();
+    }
     // Индикаторы статусов новых стихий
     if (u.isStasis || u.isFrozen) this.drawFrozenFx(ctx, u, time);
     if (u.isChilled && u.isChilled()) this.drawChilledFx(ctx, u.x, u.y + 4, time, 12);
@@ -17880,7 +17962,26 @@ Object.assign(Renderer.prototype, {
 
     fillRoundRect(ctx, -11.2, -7.5 + bob, 7.2, 6, 2.4, col.mid, 'rgba(4, 9, 19, 0.76)', 0.95);
     fillRoundRect(ctx, 4, -7.5 + bob, 7.2, 6, 2.4, col.mid, 'rgba(4, 9, 19, 0.76)', 0.95);
+    // Тёплое свечение солнечного ядра в груди
+    const golemPulse = 0.5 + 0.5 * Math.sin(time * 0.004 + u.bobPhase);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.2 + 0.18 * golemPulse;
+    ctx.drawImage(hexGlowSprite(el.color), -14, -15 + bob, 28, 28);
+    ctx.restore();
     drawStarShape(ctx, 0, -1.5 + bob, 3.8, 1.5, 4, 0, el.color, el.light, 0.75);
+    // Заклёпки на наплечниках, сегменты рук и ног, швы брони
+    ctx.fillStyle = 'rgba(232, 242, 255, 0.55)';
+    for (const [rx, ry] of [[-9.2, -6 + bob], [-5.8, -4.4 + bob], [5.8, -4.4 + bob], [9.2, -6 + bob], [-6.2, 13.2 + step * 0.45], [5.4, 13.2 - step * 0.45]]) {
+      ctx.beginPath(); ctx.arc(rx, ry, 0.72, 0, TAU); ctx.fill();
+    }
+    ctx.strokeStyle = 'rgba(6, 12, 22, 0.45)'; ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(-10.8, 1 + bob); ctx.lineTo(-6.9, 1 + bob);
+    ctx.moveTo(6.9, 1 + bob); ctx.lineTo(10.8, 1 + bob);
+    ctx.moveTo(-7.5, 9.5 + step * 0.45); ctx.lineTo(-3.4, 9.5 + step * 0.45);
+    ctx.moveTo(3.5, 9.5 - step * 0.45); ctx.lineTo(7.6, 9.5 - step * 0.45);
+    ctx.stroke();
     fillRoundRect(ctx, -4.3, -13.6 + bob, 9.4, 8.2, 3.4, '#8b9fb5', 'rgba(4, 9, 19, 0.84)', 1.05);
     ctx.fillStyle = el.light;
     ctx.beginPath(); ctx.arc(-1.2, -9.4 + bob, 1.15, 0, TAU); ctx.fill();
@@ -17914,6 +18015,13 @@ Object.assign(Renderer.prototype, {
       ctx.stroke();
     }
     ctx.rotate(moving ? -0.06 : 0);
+    // Свечение ветряного ядра под доской
+    const skPulse = 0.5 + 0.5 * Math.sin(time * 0.005 + u.bobPhase);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.17 + 0.12 * skPulse;
+    ctx.drawImage(hexGlowSprite(el.color), -18, -4, 36, 36);
+    ctx.restore();
     // Доска-скейт
     const bg = ctx.createLinearGradient(0, 6, 0, 13);
     bg.addColorStop(0, '#4e7c8a'); bg.addColorStop(1, '#19313c');
@@ -17961,6 +18069,15 @@ Object.assign(Renderer.prototype, {
     ctx.beginPath();
     ctx.moveTo(-2.5, -16 + bob); ctx.quadraticCurveTo(4, -14 + bob, 11.5, -8.5 + bob);
     ctx.stroke();
+    // Ветряной завиток-эмблема на парусе и перевязь мачты
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.6)'; ctx.lineWidth = 0.85; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(1.2, -20.5 + bob);
+    ctx.quadraticCurveTo(6, -17 + bob, 4.2, -12.4 + bob);
+    ctx.quadraticCurveTo(2.2, -9.6 + bob, -0.4, -12.2 + bob);
+    ctx.stroke();
+    ctx.strokeStyle = '#e2fff7'; ctx.lineWidth = 1.1;
+    ctx.beginPath(); ctx.moveTo(-4, -6 + bob); ctx.lineTo(4, -6 + bob); ctx.stroke();
     // Рука к мачте
     ctx.strokeStyle = '#8399b0'; ctx.lineWidth = 2.2;
     ctx.beginPath(); ctx.moveTo(4, -5 + bob); ctx.lineTo(-3, -14 + bob); ctx.stroke();
@@ -18017,6 +18134,19 @@ Object.assign(Renderer.prototype, {
       fillPolygon(ctx, [[5, 3], [14, 5 + open * 3], [11, 0.8], [6, 0.8]], el.mid, el.light, 0.9);
       ctx.restore();
     }
+    // Пузырьки воды вокруг клешней (детализация водного юнита)
+    ctx.save();
+    ctx.strokeStyle = 'rgba(190, 236, 255, 0.65)'; ctx.lineWidth = 0.75;
+    for (let i = 0; i < 4; i++) {
+      const ph = ((time * 0.0007 + i * 0.27 + u.bobPhase * 0.2) % 1);
+      const bx = 13 + (i % 2) * 8 + Math.sin(ph * 6 + i) * 2;
+      const by = -10 - ph * 17;
+      ctx.globalAlpha = Math.sin(ph * Math.PI) * 0.75;
+      ctx.beginPath(); ctx.arc(bx, by, 1.1 + (i % 2) * 0.6, 0, TAU); ctx.stroke();
+      ctx.fillStyle = 'rgba(200, 240, 255, 0.22)';
+      ctx.fill();
+    }
+    ctx.restore();
     // Глаза на стебельках
     for (const ex of [3, 7]) {
       ctx.strokeStyle = '#8fb6d8'; ctx.lineWidth = 1.5;
@@ -18124,6 +18254,27 @@ Object.assign(Renderer.prototype, {
       ctx.moveTo(13, -8 + bob + s * 1.5);
       ctx.quadraticCurveTo(7, -17 + bob + s * 6, 16, -14 + bob + s * 7);
       ctx.stroke();
+    }
+    // Пробегающие искры между рогами и руной
+    const bflick = Math.floor(time / 110) + (u.id || 0);
+    if (hash2(bflick, 3, 11) > 0.42) {
+      ctx.strokeStyle = el.light; ctx.lineWidth = 1.05; ctx.globalAlpha = 0.55 + 0.3 * Math.sin(time * 0.02 + u.bobPhase);
+      ctx.beginPath();
+      ctx.moveTo(11.5, -13 + bob);
+      ctx.lineTo(12.5 + (hash2(bflick, 5, 7) - 0.5) * 5, -19 + bob);
+      ctx.lineTo(17, -13.5 + bob);
+      ctx.stroke();
+      ctx.globalAlpha = 0.45;
+      ctx.beginPath();
+      ctx.moveTo(17, -13.5 + bob);
+      ctx.lineTo(21, -8 + bob + (hash2(bflick, 8, 3) - 0.5) * 3);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+    // Дополнительные броневые заклёпки
+    ctx.fillStyle = 'rgba(240, 232, 255, 0.5)';
+    for (const [rx, ry] of [[-13, -8 + bob], [-8, -11 + bob], [-3, -11 + bob], [2, -9 + bob], [14, -7 + bob], [18, -3 + bob]]) {
+      ctx.beginPath(); ctx.arc(rx, ry, 0.66, 0, TAU); ctx.fill();
     }
     ctx.restore();
 
@@ -18423,12 +18574,35 @@ Object.assign(Renderer.prototype, {
     ctx.beginPath(); ctx.ellipse(0, -2 + bob, 17, 12.5, 0, 0, TAU);
     ctx.fillStyle = g; ctx.fill();
     ctx.strokeStyle = 'rgba(4, 3, 2, 0.9)'; ctx.lineWidth = 1.3; ctx.stroke();
+    // Тлеющее магматическое свечение под панцирем
+    const bcPulse = 0.5 + 0.5 * Math.sin(time * 0.006 + u.id);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.2 + 0.16 * bcPulse;
+    ctx.drawImage(hexGlowSprite(el.color), -23, -19 + bob, 44, 44);
+    ctx.restore();
     // Светящиеся трещины магмы
     ctx.strokeStyle = hexToRgba(el.color, 0.75 + 0.2 * Math.sin(time * 0.006 + u.id)); ctx.lineWidth = 1.3; ctx.lineCap = 'round';
     ctx.beginPath();
     ctx.moveTo(-8, -5 + bob); ctx.lineTo(-2, 0 + bob); ctx.lineTo(-5, 5 + bob);
     ctx.moveTo(2, -8 + bob); ctx.lineTo(7, -2 + bob); ctx.lineTo(4, 4 + bob);
+    ctx.moveTo(-12, 2 + bob); ctx.lineTo(-15, 6 + bob);
     ctx.stroke();
+    // Каменные наросты-пластины на панцире
+    fillPolygon(ctx, [[-16, 0 + bob], [-12, -7 + bob], [-8, -2 + bob], [-10, 4 + bob]], '#594a3e', 'rgba(4, 3, 2, 0.6)', 0.7);
+    fillPolygon(ctx, [[10, -5 + bob], [15, -2 + bob], [13, 4 + bob], [9, 1 + bob]], '#4c3d32', 'rgba(4, 3, 2, 0.6)', 0.7);
+    // Взлетающие угольки над кристаллами
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 3; i++) {
+      const ph = ((time * 0.00085 + i * 0.31 + u.bobPhase * 0.25) % 1);
+      const ex = -4 + i * 5 + Math.sin(ph * 7 + i * 2) * 3;
+      const ey = -19 + bob - ph * 15;
+      ctx.globalAlpha = (1 - ph) * 0.75;
+      ctx.fillStyle = el.light;
+      ctx.beginPath(); ctx.arc(ex, ey, 1.25 * (1 - ph * 0.5), 0, TAU); ctx.fill();
+    }
+    ctx.restore();
     // Кристаллы на спине
     fillPolygon(ctx, [[-5, -12 + bob], [-1, -22 + bob], [3, -12 + bob]], el.light, el.color, 0.9);
     fillPolygon(ctx, [[5, -11 + bob], [9, -18 + bob], [12, -9 + bob]], hexToRgba(el.color, 0.9), el.light, 0.8);
@@ -18514,6 +18688,18 @@ Object.assign(Renderer.prototype, {
     ctx.beginPath(); ctx.arc(10.5, -4.5 + bob, 1.2, 0, TAU); ctx.fill();
     ctx.beginPath(); ctx.arc(13.8, -4.5 + bob, 1.2, 0, TAU); ctx.fill();
     ctx.fillStyle = col.main; ctx.fillRect(-10, 5, 19, 1.5);
+    // Морозные искры, вьющиеся вокруг панциря
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 3; i++) {
+      const a = time * 0.0011 + i * TAU / 3 + u.bobPhase;
+      const sx2 = Math.cos(a) * 14;
+      const sy2 = -3 + Math.sin(a) * 6 - Math.sin(time * 0.003 + i) * 2;
+      ctx.globalAlpha = 0.35 + 0.35 * (0.5 + 0.5 * Math.sin(a * 1.7));
+      ctx.fillStyle = '#eafcff';
+      drawStarShape(ctx, sx2, sy2, 1.9, 0.7, 4, a * 0.7, '#eafcff', null);
+    }
+    ctx.restore();
     ctx.restore();
     if (u.carrying) this.drawOrbAt(ctx, u.x, u.y - 30, time, u.bobPhase + 1.3, 0.68);
     if (u.carryingPriest) this.drawCarriedPriest(ctx, u, u.carryingPriest, time, dir, -28);
@@ -18678,6 +18864,18 @@ Object.assign(Renderer.prototype, {
     ctx.strokeStyle = col.main; ctx.lineWidth = 1.8;
     ctx.beginPath(); ctx.arc(sx, sy, 5.2, 0, TAU); ctx.stroke();
     drawStarShape(ctx, sx, sy, 4.9, 1.8, 4, time * 0.0012, col.light, col.main, 0.7);
+    // Орбитальные искры-руны вокруг навершия посоха
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 3; i++) {
+      const a = time * 0.0015 + i * TAU / 3 + u.bobPhase * 0.2;
+      const ox = sx + Math.cos(a) * 9.5;
+      const oy = sy + Math.sin(a) * 4.2;
+      ctx.globalAlpha = 0.45 + 0.35 * Math.sin(a + 1);
+      ctx.fillStyle = col.light;
+      ctx.beginPath(); ctx.arc(ox, oy, 1.05, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
 
     // Одеяние
     const rg = ctx.createLinearGradient(0, -8 + bob, 0, 11);
