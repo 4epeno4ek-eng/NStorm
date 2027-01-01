@@ -27459,6 +27459,24 @@ class UI {
     this.updateHintPanel(false);
   }
 
+  /** Дополнительная стартовая стихия фракции (выбранная на титуле или выданная по сиду). */
+  priestExtraElement(faction) {
+    const g = this.game;
+    const se = g && g.options && g.options.startElements;
+    let el = null;
+    if (faction === 'player') {
+      el = se && Array.isArray(se.player) ? se.player[0] : null;
+    } else {
+      const idx = (g.aiFactions || []).indexOf(faction);
+      el = (idx >= 0 && se && Array.isArray(se.enemies) && Array.isArray(se.enemies[idx])) ? se.enemies[idx][0] : null;
+    }
+    if (!el) {
+      const set = g && g.elements && g.elements[faction];
+      if (set) for (const k of LOCKED_ELEMENTS) { if (set.has(k)) { el = k; break; } }
+    }
+    return (el && ELEMENTS[el]) ? ELEMENTS[el] : null;
+  }
+
   /** Состояние Жреца для карточки в верхней панели. */
   priestCardInfo(priest) {
     let state = 'alive', text = 'Жив', ratio = 1;
@@ -27486,6 +27504,9 @@ class UI {
     } else {
       state = 'alive'; text = 'Жив'; ratio = clamp(priest.hp / priest.maxHp, 0, 1);
     }
+    // Рядом с состоянием показываем дополнительную стихию, выбранную фракции на старте.
+    const extraEl = priest ? this.priestExtraElement(priest.faction) : null;
+    if (extraEl && state !== 'dead' && text !== 'Нет' && text !== 'Принесён в жертву') text += ' · ' + extraEl.name;
     return { state, text, ratio };
   }
 
