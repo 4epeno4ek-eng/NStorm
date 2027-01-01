@@ -18766,11 +18766,60 @@ Object.assign(Renderer.prototype, {
     return '#ff6b7b';
   },
 
-  /** Поднятые конечности наземного транспортировщика, удерживающие орб/Жреца над спиной. */
+  /** Конечности/приспособления наземного транспортировщика, удерживающие орб или Жреца над спиной. */
   drawCarryLimbs(ctx, u, time, dir, orbY, priestY) {
     if (!u.carrying && !u.carryingPriest) return;
     const carriedPriest = !!u.carryingPriest;
     const offsetY = carriedPriest ? priestY : orbY;
+
+    // Балф — бык без рук: груз удерживают молнии, бьющие с рогов и опутывающие его.
+    if (u.kind === 'bulf') {
+      const el = ELEMENTS.thunder;
+      const side = u.viewDir === 'left' || u.viewDir === 'right';
+      const sdir = side ? (u.facing || dir || 1) : 1;
+      const centerX = u.x + (carriedPriest ? sdir * 2 : 0);
+      const cy = u.y + offsetY + (carriedPriest ? Math.sin(time * 0.005 + u.bobPhase) * 1.0 : 0);
+      const gripHalf = carriedPriest ? 15.5 : 8.4;
+      const gripY = cy + (carriedPriest ? 5.4 : 1.8);
+      const flick = Math.floor(time / 65) + (u.id || 0);
+      const anchors = side
+        ? [[u.x + sdir * 8.5, u.y - 16.5], [u.x + sdir * 16.5, u.y - 14.0]]
+        : [[u.x - 9.8, u.y - 19.5], [u.x + 9.8, u.y - 19.5]];
+      ctx.save();
+      ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      for (const s of [-1, 1]) {
+        const gx = centerX + s * (gripHalf + 2.2);
+        const gy = gripY + s * 1.0 + Math.sin(time * 0.006 + u.bobPhase) * 0.5;
+        const [ax, ay] = anchors[s < 0 ? 0 : 1];
+        const segs = 6;
+        const pts = [];
+        for (let i = 0; i <= segs; i++) {
+          const t = i / segs;
+          const jx = i === 0 || i === segs ? 0 : (hash2(i, flick, s + 17) - 0.5) * 8.5;
+          const jy = i === 0 || i === segs ? 0 : (hash2(i, flick, s + 29) - 0.5) * 6.0;
+          pts.push([ax + (gx - ax) * t + jx, ay + (gy - ay) * t + jy]);
+        }
+        const trace = () => {
+          ctx.beginPath();
+          pts.forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y));
+          ctx.stroke();
+        };
+        ctx.save();
+        ctx.globalAlpha *= 0.32 + 0.12 * Math.sin(time * 0.02 + s);
+        ctx.strokeStyle = el.color; ctx.lineWidth = 4.6; trace();
+        ctx.restore();
+        ctx.strokeStyle = el.light; ctx.lineWidth = 2.0; trace();
+        ctx.strokeStyle = 'rgba(255,255,255,0.92)'; ctx.lineWidth = 0.8; trace();
+        // Искра-захват на грузе
+        drawStarShape(ctx, gx, gy, 3.0 + 0.5 * Math.sin(time * 0.01 + s), 1.05, 4, time * 0.004 + s, el.light, el.color, 0.55);
+        // Всполох у рога
+        ctx.fillStyle = hexToRgba(el.light, 0.55 + 0.3 * Math.sin(time * 0.015 + s * 2));
+        ctx.beginPath(); ctx.arc(ax, ay, 1.8, 0, TAU); ctx.fill();
+      }
+      ctx.restore();
+      return;
+    }
+
     const side = u.viewDir === 'left' || u.viewDir === 'right';
     const sdir = side ? (u.facing || dir || 1) : 1;
     const centerX = u.x + (carriedPriest ? sdir * 2 : 0);
@@ -18779,12 +18828,11 @@ Object.assign(Renderer.prototype, {
     const gripY = cy + (carriedPriest ? 5.4 : 1.8);
     const sway = Math.sin(time * 0.006 + u.bobPhase) * 0.6;
     const styles = {
-      golem: { sx: 8.6, sy: -5.2, w: 4.6, col: '#6f869f', dark: '#26364c', light: '#c4d6e7', hand: 'fist' },
-      skater: { sx: 6.4, sy: -5.6, w: 2.9, col: '#8399b0', dark: '#24384f', light: '#d5e9f7', hand: 'glove' },
-      crab: { sx: 10.5, sy: -2.4, w: 3.6, col: '#e8c56a', dark: '#634716', light: '#fff2c0', hand: 'claw' },
-      bulf: { sx: 12.6, sy: -10.4, w: 5.4, col: '#6f619c', dark: '#221d43', light: '#d3c7f0', hand: 'hoof' },
-      basalt_crawler: { sx: 12.2, sy: -2.8, w: 4.0, col: '#7a583d', dark: '#23160e', light: '#e6b787', hand: 'claw' },
-      snow_crawler: { sx: 8.2, sy: -4.2, w: 4.2, col: '#d9efff', dark: '#2a5f94', light: '#ffffff', hand: 'paw' }
+      golem: { sx: 9.4, sy: -5.2, w: 4.8, col: '#64798f', dark: '#26364c', light: '#c4d6e7', hand: 'fist' },
+      skater: { sx: 6.6, sy: -5.6, w: 3.0, col: '#8399b0', dark: '#24384f', light: '#d5e9f7', hand: 'glove' },
+      crab: { sx: 10.8, sy: -2.4, w: 4.4, col: '#5aa8e8', dark: '#0f2a5e', light: '#e8f8ff', hand: 'claw' },
+      basalt_crawler: { sx: 12.2, sy: -2.8, w: 5.4, col: '#4a3627', dark: '#120b06', light: '#c08f5f', hand: 'stoneclaw' },
+      snow_crawler: { sx: 8.4, sy: -4.2, w: 5.2, col: '#d9efff', dark: '#2a5f94', light: '#ffffff', hand: 'paw' }
     };
     const st = styles[u.kind];
     if (!st) return;
@@ -18798,53 +18846,103 @@ Object.assign(Renderer.prototype, {
       const gy = gripY + s * 1.0 + sway;
       const mx = (shX + gx) / 2 + s * (side ? 4.2 : 5.4);
       const my = shY + (gy - shY) * 0.34;
-      // Толстая конечность с тёмным контуром и светлым бликом — тянется вверх к грузу.
-      ctx.strokeStyle = st.dark; ctx.lineWidth = st.w + 2.2;
-      ctx.beginPath(); ctx.moveTo(shX, shY); ctx.quadraticCurveTo(mx, my, gx, gy); ctx.stroke();
-      ctx.strokeStyle = st.col; ctx.lineWidth = st.w;
-      ctx.beginPath(); ctx.moveTo(shX, shY); ctx.quadraticCurveTo(mx, my, gx, gy); ctx.stroke();
-      ctx.globalAlpha = 0.5; ctx.strokeStyle = st.light; ctx.lineWidth = Math.max(1, st.w * 0.28);
-      ctx.beginPath(); ctx.moveTo(shX, shY - st.w * 0.16); ctx.quadraticCurveTo(mx, my - st.w * 0.18, gx, gy - st.w * 0.16); ctx.stroke();
-      ctx.globalAlpha = 1;
-      // Плечевой сустав
+      // Конечность в стиле самого существа: тянется вверх к грузу.
+      if (u.kind === 'basalt_crawler') {
+        // Каменная сегментированная лапа с тёмными швами и тлеющей магмой
+        ctx.strokeStyle = st.dark; ctx.lineWidth = st.w + 2.4;
+        ctx.beginPath(); ctx.moveTo(shX, shY); ctx.quadraticCurveTo(mx, my, gx, gy); ctx.stroke();
+        ctx.strokeStyle = '#5e4430'; ctx.lineWidth = st.w;
+        ctx.beginPath(); ctx.moveTo(shX, shY); ctx.quadraticCurveTo(mx, my, gx, gy); ctx.stroke();
+        ctx.strokeStyle = st.col; ctx.lineWidth = st.w - 2.2;
+        ctx.beginPath(); ctx.moveTo(shX, shY); ctx.quadraticCurveTo(mx, my, gx, gy); ctx.stroke();
+        ctx.strokeStyle = hexToRgba(ELEMENTS.earth.color, 0.7 + 0.2 * Math.sin(time * 0.006 + s));
+        ctx.lineWidth = 0.9; ctx.beginPath();
+        ctx.moveTo(shX + (gx - shX) * 0.28, shY + (gy - shY) * 0.28);
+        ctx.lineTo(mx - s * 1.2, my + 1.2);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(233, 205, 170, 0.55)';
+        ctx.beginPath(); ctx.arc(shX + (gx - shX) * 0.55, shY + (gy - shY) * 0.55, 0.8, 0, TAU); ctx.fill();
+      } else if (u.kind === 'snow_crawler') {
+        // Лохматая белая лапа с голубым мехом и когтями
+        ctx.strokeStyle = st.dark; ctx.lineWidth = st.w + 2.6;
+        ctx.beginPath(); ctx.moveTo(shX, shY); ctx.quadraticCurveTo(mx, my, gx, gy); ctx.stroke();
+        ctx.strokeStyle = '#86c3e6'; ctx.lineWidth = st.w;
+        ctx.beginPath(); ctx.moveTo(shX, shY); ctx.quadraticCurveTo(mx, my, gx, gy); ctx.stroke();
+        ctx.strokeStyle = st.col; ctx.lineWidth = st.w - 1.9;
+        ctx.beginPath(); ctx.moveTo(shX, shY); ctx.quadraticCurveTo(mx, my, gx, gy); ctx.stroke();
+        // Шерстинки-клочки вдоль лапы
+        ctx.fillStyle = '#f4fdff';
+        for (const t of [0.28, 0.5, 0.7]) {
+          const px = shX + (gx - shX) * t + (mx - (shX + gx) / 2) * 0.8;
+          const py = shY + (gy - shY) * t + (my - (shY + gy) / 2) * 0.8;
+          fillPolygon(ctx, [[px - 1.3, py], [px + s * 1.6, py - 1.7], [px + 1.1, py + 1.3]], '#f4fdff', 'rgba(42, 95, 148, 0.55)', 0.5);
+        }
+      } else {
+        ctx.strokeStyle = st.dark; ctx.lineWidth = st.w + 2.2;
+        ctx.beginPath(); ctx.moveTo(shX, shY); ctx.quadraticCurveTo(mx, my, gx, gy); ctx.stroke();
+        ctx.strokeStyle = st.col; ctx.lineWidth = st.w;
+        ctx.beginPath(); ctx.moveTo(shX, shY); ctx.quadraticCurveTo(mx, my, gx, gy); ctx.stroke();
+        ctx.globalAlpha = 0.5; ctx.strokeStyle = st.light; ctx.lineWidth = Math.max(1, st.w * 0.28);
+        ctx.beginPath(); ctx.moveTo(shX, shY - st.w * 0.16); ctx.quadraticCurveTo(mx, my - st.w * 0.18, gx, gy - st.w * 0.16); ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+      // Плечевой сустав в цвете тела
       ctx.fillStyle = st.dark; ctx.beginPath(); ctx.arc(shX, shY, st.w * 0.66 + 0.9, 0, TAU); ctx.fill();
-      ctx.fillStyle = st.col; ctx.beginPath(); ctx.arc(shX, shY, st.w * 0.66, 0, TAU); ctx.fill();
+      ctx.fillStyle = u.kind === 'crab' ? '#4e79a6' : (u.kind === 'basalt_crawler' ? '#5e4430' : st.col);
+      ctx.beginPath(); ctx.arc(shX, shY, st.w * 0.66, 0, TAU); ctx.fill();
       ctx.fillStyle = st.light; ctx.globalAlpha = 0.35;
       ctx.beginPath(); ctx.arc(shX - 0.8, shY - 0.9, st.w * 0.28, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
-      // Кисть/клешня/копыто, охватывающие груз снаружи
+
       if (st.hand === 'claw') {
+        // Голубая кристаллическая клешня краба
         const inw = -s;
-        ctx.fillStyle = st.dark; ctx.beginPath(); ctx.arc(gx, gy, st.w * 0.78 + 0.9, 0, TAU); ctx.fill();
-        ctx.fillStyle = st.col; ctx.beginPath(); ctx.arc(gx, gy, st.w * 0.78, 0, TAU); ctx.fill();
+        ctx.fillStyle = st.dark; ctx.beginPath(); ctx.arc(gx, gy, st.w * 0.82 + 1.0, 0, TAU); ctx.fill();
+        ctx.fillStyle = st.col; ctx.beginPath(); ctx.arc(gx, gy, st.w * 0.82, 0, TAU); ctx.fill();
+        ctx.fillStyle = st.light; ctx.globalAlpha = 0.4;
+        ctx.beginPath(); ctx.arc(gx - inw * 1.0, gy - 1.2, st.w * 0.34, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
         for (const a of [-1, 1]) {
-          const tipX = gx + inw * 4.8, tipY = gy + a * 3.3 - 1.2;
-          ctx.fillStyle = st.dark; ctx.beginPath(); ctx.arc(gx + inw * 2.2, gy + a * 2.2, st.w * 0.44 + 0.8, 0, TAU); ctx.fill();
-          ctx.fillStyle = a < 0 ? st.light : st.col; ctx.beginPath(); ctx.arc(gx + inw * 2.2, gy + a * 2.2, st.w * 0.44, 0, TAU); ctx.fill();
-          ctx.strokeStyle = st.dark; ctx.lineWidth = 2.2;
-          ctx.beginPath(); ctx.moveTo(gx + inw * 1.8, gy + a * 1.8); ctx.quadraticCurveTo(gx + inw * 4.2, gy + a * 2.8, tipX, tipY); ctx.stroke();
-          ctx.strokeStyle = st.light; ctx.lineWidth = 1.1;
-          ctx.beginPath(); ctx.moveTo(gx + inw * 1.8, gy + a * 1.8); ctx.quadraticCurveTo(gx + inw * 4.2, gy + a * 2.8, tipX, tipY); ctx.stroke();
+          const tipX = gx + inw * 5.4, tipY = gy + a * 4.0 - 1.0;
+          ctx.strokeStyle = st.dark; ctx.lineWidth = 3.4;
+          ctx.beginPath(); ctx.moveTo(gx + inw * 1.8, gy + a * 1.8); ctx.quadraticCurveTo(gx + inw * 4.6, gy + a * 3.2, tipX, tipY); ctx.stroke();
+          ctx.strokeStyle = a < 0 ? st.light : st.col; ctx.lineWidth = 1.9;
+          ctx.beginPath(); ctx.moveTo(gx + inw * 1.8, gy + a * 1.8); ctx.quadraticCurveTo(gx + inw * 4.6, gy + a * 3.2, tipX, tipY); ctx.stroke();
         }
-      } else if (st.hand === 'hoof') {
-        fillRoundRect(ctx, gx - 3.4, gy - 3.6, 6.8, 7.2, 2.4, st.col, st.dark, 1.1);
-        ctx.strokeStyle = 'rgba(18, 14, 36, 0.75)'; ctx.lineWidth = 1.0;
-        ctx.beginPath(); ctx.moveTo(gx - 0.4, gy - 2.2); ctx.lineTo(gx - 0.4, gy + 2.2); ctx.stroke();
-        ctx.fillStyle = st.light; ctx.globalAlpha = 0.45;
-        ctx.beginPath(); ctx.arc(gx - 1.4, gy - 1.7, 1.1, 0, TAU); ctx.fill(); ctx.globalAlpha = 1;
+        ctx.fillStyle = '#f2fbff';
+        ctx.beginPath(); ctx.arc(gx + inw * 2.2, gy - 0.4, 1.0, 0, TAU); ctx.fill();
+      } else if (st.hand === 'stoneclaw') {
+        // Каменная лапа-захват с бежевыми когтями
+        fillRoundRect(ctx, gx - 4.2, gy - 3.8, 8.4, 7.6, 2.4, '#5e4430', st.dark, 1.2);
+        fillRoundRect(ctx, gx - 3.2, gy - 3.0, 6.4, 2.0, 0.9, 'rgba(233, 205, 170, 0.28)', null);
+        const inw = -s;
+        for (const k of [-2.0, 0.2, 2.4]) {
+          fillPolygon(ctx, [[gx + inw * 2.6, gy + k - 1.2], [gx + inw * 6.0, gy + k + 0.1], [gx + inw * 2.8, gy + k + 1.3]], '#d9b58a', 'rgba(50, 30, 15, 0.7)', 0.65);
+        }
+        ctx.fillStyle = hexToRgba(ELEMENTS.earth.color, 0.75);
+        ctx.beginPath(); ctx.arc(gx - inw * 1.4, gy - 0.6, 1.05, 0, TAU); ctx.fill();
       } else if (st.hand === 'paw') {
-        fillRoundRect(ctx, gx - 3.4, gy - 3.2, 6.8, 6.4, 3, st.col, st.dark, 1.1);
+        // Большая меховая лапа с подушечками и коготками
+        fillRoundRect(ctx, gx - 4.4, gy - 4.0, 8.8, 8.0, 3.6, st.col, st.dark, 1.2);
+        ctx.fillStyle = '#86c3e6';
+        ctx.beginPath(); ctx.arc(gx - s * 0.4, gy + 0.2, 2.1, 0, TAU); ctx.fill();
         ctx.fillStyle = st.dark;
-        ctx.beginPath(); ctx.arc(gx - s * 0.8, gy - 0.2, 1.35, 0, TAU); ctx.fill();
-        for (const py2 of [-2.0, 0.2, 2.2]) { ctx.beginPath(); ctx.arc(gx + s * 1.7, gy + py2, 0.95, 0, TAU); ctx.fill(); }
+        ctx.beginPath(); ctx.arc(gx - s * 0.4, gy + 0.2, 1.25, 0, TAU); ctx.fill();
+        for (const py2 of [-2.8, -0.4, 2.0]) {
+          ctx.fillStyle = st.light;
+          fillPolygon(ctx, [[gx + s * 2.4, gy + py2 - 0.9], [gx + s * 4.7, gy + py2], [gx + s * 2.4, gy + py2 + 0.9]], '#f4fdff', 'rgba(42, 95, 148, 0.65)', 0.5);
+        }
       } else {
-        fillRoundRect(ctx, gx - 3.2, gy - 3.4, 6.4, 6.8, 2.8, st.col, st.dark, 1.1);
-        ctx.fillStyle = st.light; ctx.globalAlpha = 0.55;
-        for (const py2 of [-1.4, 0.2]) { ctx.beginPath(); ctx.arc(gx - s * 0.9, gy + py2, 0.8, 0, TAU); ctx.fill(); }
-        ctx.globalAlpha = 1;
-        if (st.hand === 'fist') {
+        // Рука голема / кисть скейтера с манжетой
+        fillRoundRect(ctx, gx - 3.3, gy - 3.5, 6.6, 7.0, 3.0, st.col, st.dark, 1.1);
+        if (u.kind === 'golem') {
+          fillRoundRect(ctx, gx - 3.6, gy + s * 0 - 0.8, 7.2, 2.1, 0.9, '#42586f', 'rgba(4, 9, 19, 0.75)', 0.6);
           ctx.strokeStyle = st.dark; ctx.lineWidth = 0.8;
           ctx.beginPath(); ctx.moveTo(gx + s * 0.8, gy - 2.2); ctx.lineTo(gx + s * 0.8, gy + 2.2); ctx.stroke();
+        } else {
+          fillRoundRect(ctx, gx - 3.2, gy + s * 0 - 0.7, 6.4, 1.9, 0.8, '#cfe6f5', 'rgba(20, 45, 65, 0.65)', 0.5);
         }
+        ctx.fillStyle = st.light; ctx.globalAlpha = 0.55;
+        for (const py2 of [-1.4, 0.2]) { ctx.beginPath(); ctx.arc(gx - s * 0.9, gy + py2, 0.75, 0, TAU); ctx.fill(); }
+        ctx.globalAlpha = 1;
       }
     }
     ctx.restore();
