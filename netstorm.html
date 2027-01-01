@@ -15930,7 +15930,7 @@ Object.assign(Renderer.prototype, {
     this.drawBuildingCraftDetails(ctx, b, time);
   },
 
-  /** Дополнительные составные детали построек: крепёж, патрубки, шкалы, балки, флажки, кристаллы, цепи. */
+  /** Дополнительные составные детали построек: крепёж, патрубки, шкалы, балки, кристаллы, цепи. */
   drawBuildingCraftDetails(ctx, b, time) {
     const cx = b.x, cy = b.y;
     const col = FACTIONS[b.faction];
@@ -16062,7 +16062,7 @@ Object.assign(Renderer.prototype, {
       fillRoundRect(ctx, cx - 13.5, cy + 12.5, 6.2, 3.4, 1.4, '#3d2e16', 'rgba(5, 11, 22, 0.78)', 0.7);
       this.detailBolts(ctx, [[cx - 11, cy + 14.2], [cx - 9.4, cy + 14.2], [cx + 9.6, cy + 14.2], [cx + 11.2, cy + 14.2]], 0.68, 'rgba(255, 230, 160, 0.75)');
     } else if (k === 'stone_tower') {
-      // Кладка, лестница, факел и флажок на зубце.
+      // Кладка, лестница, факел и крепёж.
       ctx.strokeStyle = 'rgba(12, 18, 28, 0.28)'; ctx.lineWidth = 0.8;
       ctx.beginPath();
       ctx.moveTo(cx - 9, cy + 2); ctx.lineTo(cx - 4, cy + 2);
@@ -16074,10 +16074,6 @@ Object.assign(Renderer.prototype, {
       ctx.moveTo(cx - 13.2, cy - 8); ctx.lineTo(cx - 11, cy - 8); ctx.moveTo(cx - 13.2, cy - 3); ctx.lineTo(cx - 11, cy - 3);
       ctx.moveTo(cx - 13.2, cy + 2); ctx.lineTo(cx - 11, cy + 2); ctx.moveTo(cx - 13.2, cy + 7); ctx.lineTo(cx - 11, cy + 7);
       ctx.stroke();
-      const wv = Math.sin(time * 0.007 + (b.id || 0)) * 1.3;
-      ctx.strokeStyle = '#c9d9e8'; ctx.lineWidth = 1.1;
-      ctx.beginPath(); ctx.moveTo(cx + 10, cy - 14); ctx.lineTo(cx + 10, cy - 24); ctx.stroke();
-      fillPolygon(ctx, [[cx + 10, cy - 24], [cx + 16.4, cy - 22.4 + wv], [cx + 10, cy - 19.6]], col.main, col.light, 0.7);
       ctx.save(); ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = 0.45 + 0.25 * pulse;
       ctx.drawImage(hexGlowSprite(el.color), cx - 16.5, cy - 2.5, 11, 11);
@@ -16102,8 +16098,6 @@ Object.assign(Renderer.prototype, {
       ctx.fillStyle = col.light; ctx.beginPath(); ctx.arc(cx + 10.4, cy + 8.8, 0.85, 0, TAU); ctx.fill();
       ctx.strokeStyle = '#c8d8e6'; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.moveTo(cx - 10.4, cy + 8.4); ctx.lineTo(cx - 10.4, cy - 17); ctx.stroke();
-      const wv = Math.sin(time * 0.008 + (b.id || 0));
-      fillPolygon(ctx, [[cx - 10.4, cy - 17], [cx - 4.4, cy - 15.4 + wv * 1.2], [cx - 10.4, cy - 12.6], [cx - 8.6, cy - 14.6]], col.main, col.light, 0.7);
       this.detailCable(ctx, cx - 3.8, cy - 6, cx - 12.6, cy + 10, 1.6, 'rgba(196, 222, 240, 0.45)', 0.75);
       this.detailCable(ctx, cx + 3.8, cy - 6, cx + 12.6, cy + 10, 1.6, 'rgba(196, 222, 240, 0.45)', 0.75);
       this.detailBolts(ctx, [[cx - 2.4, cy - 6.4], [cx + 2.4, cy - 6.4], [cx, cy + 2.6]], 0.72);
@@ -16212,9 +16206,8 @@ Object.assign(Renderer.prototype, {
       ctx.fillStyle = hexToRgba('#b9ff7a', 0.5);
       for (const dx of [-14.8, -11.6, -8.8]) { ctx.beginPath(); ctx.arc(cx + dx, cy + 12.6, 0.9, 0, TAU); ctx.fill(); }
     } else if (k === 'outpost') {
-      // Флагшток с растяжкой, ящики, антенный диск и крепёж бункера.
+      // Ящики, антенный диск и крепёж бункера.
       const active = !!b.outpostActive;
-      this.detailCable(ctx, cx - 8, cy - 23, cx - 15.2, cy + 8.4, 2.4, 'rgba(196, 214, 234, 0.55)', 0.75);
       fillRoundRect(ctx, cx + 9.2, cy + 6, 6.4, 6.4, 1.6, '#2a3f56', 'rgba(4, 10, 20, 0.8)', 0.75);
       ctx.fillStyle = col.main; ctx.fillRect(cx + 9.6, cy + 9.2, 5.6, 1.3);
       ctx.strokeStyle = 'rgba(230, 244, 255, 0.65)'; ctx.lineWidth = 0.7;
@@ -17771,30 +17764,6 @@ Object.assign(Renderer.prototype, {
     ctx.setLineDash(active ? [] : [4, 4]);
     ctx.beginPath(); ctx.ellipse(cx, cy + 9.5, 16, 8, 0, 0, TAU); ctx.stroke();
     ctx.setLineDash([]);
-    // Флагшток
-    const px = cx - 8, baseY = cy + 6, topY = cy - 24;
-    ctx.strokeStyle = '#bacbdb'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(px, baseY); ctx.lineTo(px, topY); ctx.stroke();
-    ctx.fillStyle = col.light;
-    ctx.beginPath(); ctx.arc(px, topY - 1.5, 2.2, 0, TAU); ctx.fill();
-    // Полотнище
-    ctx.beginPath();
-    const wav = Math.sin(time * 0.005 + (b.id || 0)) * 1.8;
-    ctx.moveTo(px + 1, topY + 1);
-    ctx.quadraticCurveTo(px + 9, topY + 1 + wav, px + 18, topY + 3 - wav);
-    ctx.lineTo(px + 18, topY + 12 - wav);
-    ctx.quadraticCurveTo(px + 9, topY + 10 + wav, px + 1, topY + 10);
-    ctx.closePath();
-    if (active) {
-      const fg = ctx.createLinearGradient(px, topY, px + 18, topY + 12);
-      fg.addColorStop(0, col.light); fg.addColorStop(0.5, col.main); fg.addColorStop(1, col.dark);
-      ctx.fillStyle = fg; ctx.globalAlpha = 0.95;
-    } else {
-      ctx.fillStyle = '#5f7089'; ctx.globalAlpha = 0.55;
-    }
-    ctx.fill(); ctx.globalAlpha = 1;
-    ctx.strokeStyle = active ? col.light : 'rgba(180,200,225,0.4)'; ctx.lineWidth = 0.9; ctx.stroke();
-    if (active) drawStarShape(ctx, px + 9, topY + 5.5, 3, 1.3, 4, 0.2, '#fff6d8', null);
     // Бункер-основание
     const bg = ctx.createLinearGradient(cx - 10, cy - 6, cx + 12, cy + 13);
     bg.addColorStop(0, active ? '#a7bdd4' : '#76879d'); bg.addColorStop(0.45, '#556b86'); bg.addColorStop(1, '#243750');
