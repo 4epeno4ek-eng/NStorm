@@ -5358,9 +5358,12 @@ class Unit extends Entity {
           // Воздушный шлейф: вместо мутных «пуков» — яркие искры/частицы в цвете стихии юнита.
           const el = ELEMENTS[this.element] || ELEMENTS.sun;
           const dirBack = this.facing || 1;
+          const vd = this.viewDir || (dirBack > 0 ? 'right' : 'left');
+          const dir4 = this.kind === 'airship' || this.kind === 'whirligig' || this.kind === 'gargoyle';
+          const vert = vd === 'down' || vd === 'up';
+          const backDir = vd === 'left' ? -1 : 1;
           // Точка вылета шлейфа берётся из геометрии отрисовки каждого летающего юнита
-          // (с учётом тех же bob/наклона/масштаба по направлению, что и в draw-функциях):
-          // горелка шара, кормовой винт дирижабля, хвост/задняя кромка корпуса и т.д.
+          // с учётом его новых направлений (спереди/сзади), масштаба вертушки и размаха крыльев.
           const time = g.time;
           const ph = this.bobPhase || 0;
           let tx, ty;
@@ -5372,17 +5375,31 @@ class Unit extends Entity {
               break;
             }
             case 'airship': {
-              // Кормовой винт в локальных координатах (-24, -8 + bob*0.3) с наклоном корпуса.
               const bob = Math.sin(time * 0.003 + ph) * 1.4;
-              const a = -0.035, lx = -24, ly = -8 + bob * 0.3;
-              tx = this.x + dirBack * (lx * Math.cos(a) - ly * Math.sin(a));
-              ty = this.y + (lx * Math.sin(a) + ly * Math.cos(a));
+              if (dir4 && vd === 'down') {
+                // Вид спереди: шлейф уходит назад за верх оболочки.
+                tx = this.x; ty = this.y - 37 + bob;
+              } else if (dir4 && vd === 'up') {
+                // Вид сзади: шлейф из кормового винта/сопла.
+                tx = this.x; ty = this.y - 4.2 + bob * 0.3;
+              } else {
+                // Профиль: кормовой винт с наклоном корпуса.
+                const a = -0.035, lx = -24, ly = -8 + bob * 0.3;
+                tx = this.x + backDir * (lx * Math.cos(a) - ly * Math.sin(a));
+                ty = this.y + (lx * Math.sin(a) + ly * Math.cos(a));
+              }
               break;
             }
             case 'whirligig': {
-              // Кончик хвоста-флюгера (-16, 6) от точки отрисовки (0, -4 + bob).
+              // Вертушка уменьшена до 0.86; хвост и выхлоп смещены вместе с корпусом.
               const bob = Math.sin(time * 0.005 + ph) * 1.6;
-              tx = this.x - dirBack * 15.5; ty = this.y + 2 + bob;
+              if (dir4 && vd === 'down') {
+                tx = this.x; ty = this.y - 11 + bob;
+              } else if (dir4 && vd === 'up') {
+                tx = this.x; ty = this.y - 1.2 + bob;
+              } else {
+                tx = this.x - backDir * 13.7; ty = this.y + 1.2 + bob;
+              }
               break;
             }
             case 'manowar': {
@@ -5398,9 +5415,17 @@ class Unit extends Entity {
               break;
             }
             case 'gargoyle': {
-              // Задняя кромка тела (-8.5, 2) от точки отрисовки (0, -8 + bob).
               const bob = Math.sin(time * 0.004 + ph) * 2;
-              tx = this.x - dirBack * 8.5; ty = this.y - 6 + bob;
+              if (dir4 && vd === 'down') {
+                // Анфас: шлейф за крыльями сверху.
+                tx = this.x; ty = this.y - 21 + bob;
+              } else if (dir4 && vd === 'up') {
+                // Со спины: шлейф от кончика хвоста.
+                tx = this.x; ty = this.y + 10 + bob;
+              } else {
+                // Профиль: кончик хвоста/задняя кромка крыла.
+                tx = this.x - backDir * 19.5; ty = this.y - 1 + bob;
+              }
               break;
             }
             case 'phantom': {
@@ -5417,10 +5442,14 @@ class Unit extends Entity {
             }
             default: tx = this.x - dirBack * 8; ty = this.y - 6; break;
           }
+          // Направление выброса шлейфа: назад относительно фактического движения (в т.ч. вниз/вверх).
+          const trailAngle = dir4
+            ? (vd === 'right' ? Math.PI : (vd === 'left' ? 0 : (vd === 'down' ? -Math.PI / 2 : Math.PI / 2)))
+            : (dirBack > 0 ? Math.PI : 0);
           // Короткие искры-штрихи, летящие назад по ходу движения
           g.effects.burst(tx, ty, 3, {
             colors: [el.light, el.color, '#ffffff'], speedMin: 8, speedMax: 32,
-            angle: dirBack > 0 ? Math.PI : 0, spread: 0.65, vyBias: 2,
+            angle: trailAngle, spread: 0.65, vyBias: vert && dir4 ? 0 : 2,
             lifeMin: 160, lifeMax: 400, sizeMin: 0.9, sizeMax: 1.9, gravity: -10, fade: 0.9, shape: 'streak'
           });
           // Мелкие светящиеся точки-угольки/снежинки
@@ -18609,7 +18638,12 @@ Object.assign(Renderer.prototype, {
     if (u.alive && hpRatio < 0.38 && u.kind !== 'priest') {
       const t = time * 0.001;
       const seed = (u.id || 0) * 0.73;
-      const baseY = u.y + (u.isAir ? -10 : 0) - 14;
+      let baseY = u.y + (u.isAir ? -10 : 0) - 14;
+      // У новых летунов дым и огонь привязаны к их реальной геометрии (оболочка/корпус/спина).
+      if (u.kind === 'airship') baseY = u.y - 36;
+      else if (u.kind === 'whirligig') baseY = u.y - 13;
+      else if (u.kind === 'gargoyle') baseY = u.y - 16;
+      else if (u.kind === 'phantom') baseY = u.y - 16;
       ctx.save();
       for (let i = 0; i < 3; i++) {
         const ph = (t * 0.55 + i * 0.37 + seed) % 1;
