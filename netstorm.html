@@ -5270,9 +5270,20 @@ class Unit extends Entity {
           // Воздушный шлейф: вместо мутных «пуков» — яркие искры/частицы в цвете стихии юнита.
           const el = ELEMENTS[this.element] || ELEMENTS.sun;
           const dirBack = this.facing || 1;
-          const oy = this.kind === 'air_balloon' ? 22 : (this.kind === 'airship' ? 14 : (this.kind === 'gargoyle' ? 11 : (this.kind === 'astral_ray' ? 8 : (this.kind === 'manowar' ? 10 : (this.kind === 'phantom' ? 8 : (this.kind === 'ice_falcon' ? 9 : 6))))));
-          const tx = this.x - dirBack * (this.kind === 'air_balloon' ? 6 : 8);
-          const ty = this.y - oy + 3;
+          let tx, ty;
+          if (this.kind === 'air_balloon') {
+            // Воздушный шар: искры вылетают из горелки под оболочкой (а не из середины шара).
+            tx = this.x - dirBack * 1;
+            ty = this.y - 11;
+          } else if (this.kind === 'airship') {
+            // Дирижабль: шлейф тянется от кормового винта (локальная точка -24, -8).
+            tx = this.x - dirBack * 24;
+            ty = this.y - 8;
+          } else {
+            const oy = this.kind === 'gargoyle' ? 11 : (this.kind === 'astral_ray' ? 8 : (this.kind === 'manowar' ? 10 : (this.kind === 'phantom' ? 8 : (this.kind === 'ice_falcon' ? 9 : 6))));
+            tx = this.x - dirBack * 8;
+            ty = this.y - oy + 3;
+          }
           // Короткие искры-штрихи, летящие назад по ходу движения
           g.effects.burst(tx, ty, 3, {
             colors: [el.light, el.color, '#ffffff'], speedMin: 8, speedMax: 32,
