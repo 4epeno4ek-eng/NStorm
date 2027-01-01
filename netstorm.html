@@ -6246,12 +6246,31 @@ class Game {
       opts.enemyColors = pool.slice(0, n);
     }
     const fx = setupFactions(opts);
-    // Стартовые стихии: Солнце открыто всегда; Ветер/Дождь/Гром можно открыть на старте
-    // отдельно игроку и каждому противнику.
+    // Стартовые стихии: Солнце открыто всегда; каждая фракция (игрок и каждый ИИ)
+    // сразу получает ровно одну дополнительную стихию — она же задаёт биом домашнего острова.
+    // Если на титуле/в URL стихия не выбрана, она выдаётся детерминированно по сиду партии
+    // (разные фракции получают разные стихии, пока хватает пула).
     const se = (opts.startElements && typeof opts.startElements === 'object') ? opts.startElements : {};
     const cleanEls = (arr) => LOCKED_ELEMENTS.filter(e => Array.isArray(arr) && arr.includes(e));
-    const startPlayer = cleanEls(se.player);
-    const startEnemies = fx.aiKeys.map((k, i) => cleanEls(Array.isArray(se.enemies) ? se.enemies[i] : null));
+    const chosenPlayer = cleanEls(se.player);
+    const chosenEnemies = fx.aiKeys.map((k, i) => cleanEls(Array.isArray(se.enemies) ? se.enemies[i] : null));
+    const erng = new RNG(((s ^ 0x6c8e9cf5) >>> 0) || 1);
+    const extraPool = LOCKED_ELEMENTS.slice();
+    erng.shuffle(extraPool);
+    const usedExtra = new Set();
+    const pickStartExtra = (chosen) => {
+      if (chosen && chosen.length) {
+        const el = chosen[0];
+        usedExtra.add(el);
+        return [el];
+      }
+      let el = extraPool.find(e => !usedExtra.has(e));
+      if (!el) el = extraPool[Math.floor(erng.next() * extraPool.length) % extraPool.length];
+      usedExtra.add(el);
+      return [el];
+    };
+    const startPlayer = pickStartExtra(chosenPlayer);
+    const startEnemies = chosenEnemies.map(c => pickStartExtra(c));
     const diffKey = (typeof opts.difficulty === 'string' && AI_DIFFICULTIES[opts.difficulty]) ? opts.difficulty : 'normal';
     const creative = opts.creative === true;
     const islandMin = clamp(Math.round(Number(opts.islandMin) || 6), 5, 12);
@@ -6284,16 +6303,18 @@ class Game {
     this.nextRainShotId = 1;
     this.nextAcidId = 1;
     this.rng = new RNG((s ^ 0x9e3779b9) >>> 0);
-    // Биом домашнего острова каждой фракции зависит от её стартовой стихии.
+    // Биом домашнего острова каждой фракции зависит от её дополнительной стартовой стихии.
+    // Осенний биом (Солнце) для домашних островов не используется — он остаётся только
+    // случайным биомом нейтральных/чужих островов при генерации карты.
     const homeBiomes = {};
     for (const f of FACTION_KEYS) {
-      let el = 'sun';
-      if (f === 'player') el = (creative ? 'sun' : (startPlayer[0] || 'sun'));
+      let el = null;
+      if (f === 'player') el = startPlayer[0];
       else {
         const aiIdx = this.aiFactions.indexOf(f);
-        el = (startEnemies[aiIdx] && startEnemies[aiIdx][0]) || 'sun';
+        el = startEnemies[aiIdx] && startEnemies[aiIdx][0];
       }
-      homeBiomes[f] = (ELEMENT_BIOME[el] !== undefined) ? ELEMENT_BIOME[el] : BIOME_AUTUMN;
+      homeBiomes[f] = (el && ELEMENT_BIOME[el] !== undefined) ? ELEMENT_BIOME[el] : BIOME_TEMPERATE;
     }
     this.map.generate(s, { size: size.key, factions: FACTION_KEYS, enemies: this.aiFactions.length, classic: opts.classic === true, islandMin: finalOpts.islandMin, islandMax: finalOpts.islandMax, islandCount: finalOpts.islandCount, homeBiomes });
     this.effects.clear();
@@ -21669,8 +21690,10 @@ class UI {
     if (!LOCKED_ELEMENTS.includes(el)) return;
     const se = this._ensureStartElements();
     const arr = side === 'player' ? se.player : se.enemies[(index >= 0 && index < MAX_ENEMIES) ? index : 0];
-    const i = arr.indexOf(el);
-    if (i >= 0) arr.splice(i, 1); else arr.push(el);
+    // У каждого участника ровно одна дополнительная стихия на старте: выбор одного чипа
+    // заменяет предыдущий, повторный клик снимает выбор (тогда игра выдаст случайную).
+    if (arr.includes(el)) arr.length = 0;
+    else { arr.length = 0; arr.push(el); }
   }
 
   syncTitleUi() {
@@ -21751,7 +21774,7 @@ class UI {
       if (this.titleElementsNote) {
         this.titleElementsNote.textContent = creative
           ? 'Креативный режим: все стихии открыты с самого начала — можно сразу строить любые постройки и юниты.'
-          : 'Нажмите на стихию, чтобы открыть или закрыть её на старте. Солнце открыто всегда; закрытые стихии открываются жертвой или Обелиском.';
+          : 'Каждый участник сразу получает одну дополнительную стихию (или случайную, если не выбирать) — от неё зависит биом его домашнего острова. Солнце открыто всегда; остальные стихии открываются жертвой или Обелиском.';
       }
     }
     if (this.titleRandomColors) this.titleRandomColors.setAttribute('aria-pressed', o.randomColors ? 'true' : 'false');
@@ -21775,7 +21798,10 @@ class UI {
       const colorNote = o.randomColors
         ? 'цвета: вы — <b>' + pPal.short + '</b>; противники — <b>случайные</b> (каждый получит свою палитру, не совпадающую с вашей)'
         : 'цвета: вы — <b>' + pPal.short + '</b>; враги — <b>' + enemyNames + '</b>';
-      const fmtEls = (extras) => ['Солнце'].concat(LOCKED_ELEMENTS.filter(e => extras.includes(e)).map(e => ELEMENTS[e].name)).join(', ');
+      const fmtEls = (extras) => {
+        const picked = LOCKED_ELEMENTS.filter(e => extras.includes(e)).map(e => ELEMENTS[e].name);
+        return 'Солнце + ' + (picked.length ? picked.join(', ') : 'случайная стихия');
+      };
       const enemyElsNote = se.enemies.slice(0, n).map((arr, i) => '№' + (i + 1) + ' — ' + fmtEls(arr)).join('; ');
       const modeNote = creative
         ? 'креативный режим: <b>включён</b> (все стихии открыты, энергия и постройки без ограничений, мосты бесплатны, ИИ не атакует)'
@@ -24648,6 +24674,7 @@ class UI {
   // ecolor=... — старый формат (один цвет на всех ИИ). Без autostart=1 показывается титульный экран.
   const urlOpts = {};
   if (params.get('size') && MAP_SIZES[params.get('size')]) urlOpts.size = params.get('size');
+  // Стартовые стихии: по одной дополнительной на фракцию (Солнце открыто всегда).
   if (params.get('enemies')) urlOpts.enemies = clamp(Number(params.get('enemies')) || 1, 1, MAX_ENEMIES);
   if (params.get('pcolor') && FACTION_PALETTES[params.get('pcolor')]) urlOpts.playerColor = params.get('pcolor');
   const urlEnemyColors = [];
