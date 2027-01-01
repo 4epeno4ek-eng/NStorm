@@ -5267,10 +5267,22 @@ class Unit extends Entity {
         this.dustTimer = this.isAir ? 0.11 : 0.16;
         const g = this.game;
         if (this.isAir) {
-          const oy = this.kind === 'air_balloon' ? 22 : (this.kind === 'airship' ? 14 : 6);
-          g.effects.burst(this.x - (this.facing || 1) * 8, this.y - oy + 4, 2, {
-            colors: ['rgba(190, 215, 255, 0.34)', 'rgba(255, 255, 255, 0.22)'], speedMin: 2, speedMax: 12,
-            vyBias: 4, lifeMin: 420, lifeMax: 820, sizeMin: 3, sizeMax: 6, gravity: -6, grow: 1.4, fade: 0.75
+          // Воздушный шлейф: вместо мутных «пуков» — яркие искры/частицы в цвете стихии юнита.
+          const el = ELEMENTS[this.element] || ELEMENTS.sun;
+          const dirBack = this.facing || 1;
+          const oy = this.kind === 'air_balloon' ? 22 : (this.kind === 'airship' ? 14 : (this.kind === 'gargoyle' ? 11 : (this.kind === 'astral_ray' ? 8 : (this.kind === 'manowar' ? 10 : (this.kind === 'phantom' ? 8 : (this.kind === 'ice_falcon' ? 9 : 6))))));
+          const tx = this.x - dirBack * (this.kind === 'air_balloon' ? 6 : 8);
+          const ty = this.y - oy + 3;
+          // Короткие искры-штрихи, летящие назад по ходу движения
+          g.effects.burst(tx, ty, 3, {
+            colors: [el.light, el.color, '#ffffff'], speedMin: 8, speedMax: 32,
+            angle: dirBack > 0 ? Math.PI : 0, spread: 0.65, vyBias: 2,
+            lifeMin: 160, lifeMax: 400, sizeMin: 0.9, sizeMax: 1.9, gravity: -10, fade: 0.9, shape: 'streak'
+          });
+          // Мелкие светящиеся точки-угольки/снежинки
+          g.effects.burst(tx, ty, 2, {
+            colors: [el.light, '#ffffff', el.color], speedMin: 3, speedMax: 15, vyBias: -4,
+            lifeMin: 220, lifeMax: 520, sizeMin: 0.7, sizeMax: 1.5, gravity: -14, fade: 0.9
           });
         } else {
           g.effects.burst(this.x + (Math.random() - 0.5) * 6, this.y + 9, 2, {
