@@ -20801,6 +20801,7 @@ Object.assign(Renderer.prototype, {
   drawAstralRay(ctx, u, time) {
     const el = ELEMENTS.void, col = FACTIONS[u.faction];
     const bob = Math.sin(time * 0.005 + u.bobPhase) * 2.2;
+    const wingFlap = Math.sin(time * 0.014 + u.bobPhase) + Math.sin(time * 0.038 + u.bobPhase * 1.7) * 0.14;
     const dir = u.facing || 1;
     ctx.save();
     // Мягкое фиолетовое сияние
@@ -20821,12 +20822,14 @@ Object.assign(Renderer.prototype, {
     ctx.strokeStyle = hexToRgba(el.light, 0.75); ctx.lineWidth = 1.8;
     for (const side of [-1, 1]) {
       for (let i = 0; i < 3; i++) {
+        const lift = wingFlap * (3.6 - i * 0.65);
+        const tipY = -3 + i * 3 + lift;
         ctx.beginPath();
         ctx.moveTo(side * 3, -2);
-        ctx.quadraticCurveTo(side * (10 + i * 3), -10 - i * 2, side * (17 + i * 2), -3 + i * 3);
+        ctx.quadraticCurveTo(side * (10 + i * 3), -10 - i * 2 - lift * 0.85, side * (17 + i * 2), tipY);
         ctx.stroke();
         ctx.fillStyle = i === 0 ? '#ffffff' : el.light;
-        ctx.beginPath(); ctx.arc(side * (17 + i * 2), -3 + i * 3, 1.25, 0, TAU); ctx.fill();
+        ctx.beginPath(); ctx.arc(side * (17 + i * 2), tipY, 1.25, 0, TAU); ctx.fill();
       }
     }
     // Тело-ромб с внутренней гранью и руной
@@ -21010,7 +21013,7 @@ Object.assign(Renderer.prototype, {
     if (u.viewDir === 'up') { this.drawGargoyleBack(ctx, u, time); return; }
     const el = ELEMENTS.earth, col = FACTIONS[u.faction];
     const moving = !!u.moving;
-    const flap = Math.sin(time * 0.011 + u.bobPhase);
+    const flap = Math.sin(time * 0.011 + u.bobPhase) + Math.sin(time * 0.032 + u.bobPhase * 1.7) * 0.12;
     const bob = Math.sin(time * 0.004 + u.bobPhase) * 2;
     const dir = u.facing || 1;
     const step = moving ? Math.sin(time * 0.01 + u.bobPhase) * 1.3 : 0;
@@ -21079,7 +21082,7 @@ Object.assign(Renderer.prototype, {
   drawGargoyleFront(ctx, u, time) {
     const el = ELEMENTS.earth, col = FACTIONS[u.faction];
     const moving = !!u.moving;
-    const flap = Math.sin(time * 0.011 + u.bobPhase);
+    const flap = Math.sin(time * 0.011 + u.bobPhase) + Math.sin(time * 0.032 + u.bobPhase * 1.7) * 0.12;
     const bob = Math.sin(time * 0.004 + u.bobPhase) * 2;
     ctx.save();
     ctx.translate(u.x, u.y - 8 + bob);
@@ -21147,7 +21150,7 @@ Object.assign(Renderer.prototype, {
   drawGargoyleBack(ctx, u, time) {
     const el = ELEMENTS.earth, col = FACTIONS[u.faction];
     const moving = !!u.moving;
-    const flap = Math.sin(time * 0.011 + u.bobPhase + 0.4);
+    const flap = Math.sin(time * 0.011 + u.bobPhase + 0.4) + Math.sin(time * 0.032 + u.bobPhase * 1.7 + 0.4) * 0.12;
     const bob = Math.sin(time * 0.004 + u.bobPhase + 0.3) * 2;
     ctx.save();
     ctx.translate(u.x, u.y - 8 + bob);
@@ -21263,7 +21266,7 @@ Object.assign(Renderer.prototype, {
   drawGargoyleThreeQuarter(ctx, u, time, sideDir, back) {
     const el = ELEMENTS.earth, col = FACTIONS[u.faction];
     const dx = sideDir === 'left' ? -1 : 1;
-    const flap = Math.sin(time * 0.011 + u.bobPhase + 0.25);
+    const flap = Math.sin(time * 0.011 + u.bobPhase + 0.25) + Math.sin(time * 0.032 + u.bobPhase * 1.7 + 0.25) * 0.12;
     const bob = Math.sin(time * 0.004 + u.bobPhase) * 2;
     ctx.save();
     ctx.translate(u.x, u.y - 8 + bob);
@@ -21414,7 +21417,7 @@ Object.assign(Renderer.prototype, {
   drawIceFalconThreeQuarter(ctx, u, time, sideDir, back) {
     const el = ELEMENTS.ice, col = FACTIONS[u.faction];
     const dx = sideDir === 'left' ? -1 : 1;
-    const flap = Math.sin(time * 0.02 + u.bobPhase + 0.25);
+    const flap = Math.sin(time * 0.02 + u.bobPhase + 0.25) + Math.sin(time * 0.048 + u.bobPhase * 1.7 + 0.25) * 0.16;
     const bob = Math.sin(time * 0.006 + u.bobPhase) * 1.8;
     ctx.save();
     ctx.translate(u.x, u.y - 8 + bob);
@@ -21491,7 +21494,7 @@ Object.assign(Renderer.prototype, {
     if (u.viewDir === 'down') { this.drawIceFalconFront(ctx, u, time); return; }
     if (u.viewDir === 'up') { this.drawIceFalconBack(ctx, u, time); return; }
     const el = ELEMENTS.ice, col = FACTIONS[u.faction];
-    const flap = Math.sin(time * 0.02 + u.bobPhase);
+    const flap = Math.sin(time * 0.02 + u.bobPhase) + Math.sin(time * 0.048 + u.bobPhase * 1.7) * 0.16;
     const bob = Math.sin(time * 0.006 + u.bobPhase) * 1.8;
     const dir = u.facing || 1;
     ctx.save();
@@ -21552,7 +21555,7 @@ Object.assign(Renderer.prototype, {
 
   drawIceFalconFront(ctx, u, time) {
     const el = ELEMENTS.ice, col = FACTIONS[u.faction];
-    const flap = Math.sin(time * 0.02 + u.bobPhase);
+    const flap = Math.sin(time * 0.02 + u.bobPhase) + Math.sin(time * 0.048 + u.bobPhase * 1.7) * 0.16;
     const bob = Math.sin(time * 0.006 + u.bobPhase) * 1.8;
     ctx.save();
     ctx.translate(u.x, u.y - 8 + bob);
@@ -21606,7 +21609,7 @@ Object.assign(Renderer.prototype, {
 
   drawIceFalconBack(ctx, u, time) {
     const el = ELEMENTS.ice, col = FACTIONS[u.faction];
-    const flap = Math.sin(time * 0.02 + u.bobPhase + 0.35);
+    const flap = Math.sin(time * 0.02 + u.bobPhase + 0.35) + Math.sin(time * 0.048 + u.bobPhase * 1.7 + 0.35) * 0.16;
     const bob = Math.sin(time * 0.006 + u.bobPhase + 0.3) * 1.8;
     ctx.save();
     ctx.translate(u.x, u.y - 8 + bob);
@@ -28853,6 +28856,353 @@ class UI {
 }
 
 /* ============================================================================
+   ЖИВОЙ ПАРАД ЮНИТОВ (?showcase=1)
+   Все 15 юнитов в сетке; направленные непрерывно разворачиваются через
+   настоящую систему поворотов (90°-переходы, 3/4-ракурсы, развороты 180°),
+   крылатые летуны машут крыльями. Используется для визуальной проверки.
+   ========================================================================== */
+function startUnitShowcase(game, ui, params) {
+  const renderer = ui.renderer;
+  const ORDER = [
+    'golem', 'skater', 'crab', 'bulf', 'priest',
+    'basalt_crawler', 'snow_crawler', 'air_balloon', 'airship', 'whirligig',
+    'manowar', 'astral_ray', 'gargoyle', 'phantom', 'ice_falcon'
+  ];
+  const DIRECTIONAL = new Set([
+    'golem', 'skater', 'crab', 'bulf', 'priest', 'basalt_crawler', 'snow_crawler',
+    'airship', 'whirligig', 'gargoyle', 'ice_falcon'
+  ]);
+  const VIEW_LABELS = { right: '→ вправо', down: '↓ спереди', left: '← влево', up: '↑ со спины' };
+  const PAD_COLS = {
+    sun: ['#7b6a36', '#3b331d'], wind: ['#3f7184', '#1e3a48'], rain: ['#2f6a8d', '#16364e'],
+    thunder: ['#5b568f', '#2a274d'], earth: ['#6d563a', '#33271a'], ice: ['#5a8aa8', '#244259'],
+    void: ['#5f438c', '#2b1e47']
+  };
+
+  // Прячем обычный интерфейс и игровой холст — у парада собственный полноэкранный холст.
+  for (const el of Array.from(document.body.children)) {
+    if (el.tagName === 'SCRIPT') continue;
+    el.style.display = 'none';
+  }
+  document.body.style.overflow = 'hidden';
+  document.body.style.margin = '0';
+
+  const root = document.createElement('div');
+  root.id = 'showcaseRoot';
+  root.style.cssText = 'position:fixed;inset:0;overflow:hidden;background:#07101d;z-index:2147483000;font-family:"DejaVu Sans",Arial,sans-serif;user-select:none;';
+  const canvas = document.createElement('canvas');
+  canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block;background:#07101d;';
+  root.appendChild(canvas);
+  document.body.appendChild(root);
+  const ctx = canvas.getContext('2d');
+
+  // Кнопки управления поверх холста (в экранных пикселях, не масштабируются вместе с виртуальной сценой).
+  const bar = document.createElement('div');
+  bar.style.cssText = 'position:absolute;top:14px;right:16px;display:flex;gap:8px;z-index:5;';
+  const btnCss = 'padding:7px 12px;border-radius:9px;border:1px solid rgba(132,181,240,0.38);background:rgba(11,24,43,0.86);color:#dce9ff;font:600 12px "DejaVu Sans",Arial,sans-serif;cursor:pointer;letter-spacing:0.2px;';
+  const mkBtn = (label, title) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = label;
+    b.title = title;
+    b.style.cssText = btnCss;
+    bar.appendChild(b);
+    return b;
+  };
+  let paused = params.get('paused') === '1';
+  let speed = 1;
+  const pauseBtn = mkBtn(paused ? '▶ Продолжить' : '⏸ Пауза', 'Пауза / продолжить (Пробел)');
+  const flipBtn = mkBtn('⟲ 180°', 'Развернуть все юниты на 180° (R)');
+  const speedBtn = mkBtn('⏱ ×1', 'Скорость: обычная / замедленная');
+  root.appendChild(bar);
+  const hint = document.createElement('div');
+  hint.textContent = 'Пробел — пауза · R — разворот 180° · направленные юниты крутятся через все переходы, крылатые машут крыльями';
+  hint.style.cssText = 'position:absolute;left:16px;bottom:10px;z-index:5;color:rgba(157,185,222,0.72);font:500 11px "DejaVu Sans",Arial,sans-serif;pointer-events:none;';
+  root.appendChild(hint);
+
+  // Карта нужна только для теней: в параде считаем любой тайл островом.
+  if (game.map) {
+    game.map.inBounds = () => true;
+    game.map.isLand = () => true;
+  }
+
+  const entries = ORDER.map((kind, i) => {
+    const u = new Unit(game, 'player', kind, 0, 0);
+    u.x = 0; u.y = 0;
+    u.id = 9000 + i;
+    u.maxHp = u.stats.hp;
+    u.hp = u.maxHp;
+    u.alive = true;
+    u.moving = true;
+    u.airAltitude = 1;
+    u.bobPhase = i * 0.77 + 0.3;
+    u.attackFxAt = -1e9;
+    if (kind === 'astral_ray') {
+      // В параде показываем «Астральный луч» полностью видимым, а не под стелсом.
+      Object.defineProperty(u, 'isStealthed', { get: () => false });
+    }
+    const phase = i * 0.58;
+    const hx = Math.cos(phase), hy = Math.sin(phase);
+    u.headingX = hx * 130;
+    u.headingY = hy * 130;
+    if (Math.abs(hx) > Math.abs(hy)) {
+      u.viewDir = hx > 0 ? 'right' : 'left';
+      u.facing = hx > 0 ? 1 : -1;
+    } else {
+      u.viewDir = hy > 0 ? 'down' : 'up';
+      u.facing = hx >= 0 ? 1 : -1;
+    }
+    u.turnFrom = null;
+    u.turnMid = null;
+    u.turnStart = -1e9;
+    return {
+      kind, u, phase,
+      directional: DIRECTIONAL.has(kind),
+      isAir: u.isAir,
+      element: UNIT_SPECS[kind].element,
+      name: UNIT_SPECS[kind].name
+    };
+  });
+
+  const spinSpeed = 0.8;          // рад/с — полный оборот примерно за 7.9 с
+  const flipEvery = 5.0;          // автоматический разворот на 180° раз в 5 с
+  let elapsed = 0;
+  let spin = 0;
+  let angleOffset = 0;
+  let nextAutoFlip = 1.35;
+  game.time = 10000;
+
+  function simulate(dt) {
+    if (!(dt > 0)) return;
+    elapsed += dt;
+    game.time = 10000 + elapsed * 1000;
+    spin += spinSpeed * dt;
+    if (elapsed >= nextAutoFlip) {
+      angleOffset += Math.PI;
+      nextAutoFlip = elapsed + flipEvery;
+    }
+    for (const e of entries) {
+      const u = e.u;
+      if (!e.directional) {
+        u.moving = true;
+        u.facing = 1;
+        continue;
+      }
+      // Вектор скорости вращается по кругу; updateViewHeading сам запускает
+      // 90°/180°-переходы и рисует все промежуточные кадры.
+      const theta = e.phase + spin + angleOffset;
+      const vx = Math.cos(theta) * 130;
+      const vy = Math.sin(theta) * 130;
+      u.moving = true;
+      u.updateViewHeading(dt, u.x - vx * dt, u.y - vy * dt);
+    }
+  }
+
+  function togglePause() {
+    paused = !paused;
+    pauseBtn.textContent = paused ? '▶ Продолжить' : '⏸ Пауза';
+  }
+  function flipNow() {
+    angleOffset += Math.PI;
+    nextAutoFlip = elapsed + flipEvery;
+    if (paused) togglePause();
+  }
+  pauseBtn.addEventListener('click', togglePause);
+  flipBtn.addEventListener('click', flipNow);
+  speedBtn.addEventListener('click', () => {
+    speed = speed === 1 ? 0.5 : 1;
+    speedBtn.textContent = '⏱ ×' + speed;
+  });
+  const onKey = (ev) => {
+    if (ev.code === 'Space' || ev.key === ' ') { ev.preventDefault(); togglePause(); }
+    else if (ev.key === 'r' || ev.key === 'R' || ev.key === 'к' || ev.key === 'К') { ev.preventDefault(); flipNow(); }
+  };
+  window.addEventListener('keydown', onKey);
+
+  // Детерминированные звёзды фона (в виртуальных координатах сцены).
+  const VW = 1320, VH = 880;
+  const stars = [];
+  {
+    let sd = 918273;
+    const rnd = () => { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
+    for (let i = 0; i < 110; i++) stars.push({ x: rnd() * VW, y: rnd() * VH, r: 0.5 + rnd() * 1.3, a: 0.12 + rnd() * 0.34 });
+  }
+
+  function roundRectPath(c, x, y, w, h, r) {
+    const rr = Math.min(r, w / 2, h / 2);
+    c.beginPath();
+    c.moveTo(x + rr, y);
+    c.lineTo(x + w - rr, y);
+    c.quadraticCurveTo(x + w, y, x + w, y + rr);
+    c.lineTo(x + w, y + h - rr);
+    c.quadraticCurveTo(x + w, y + h, x + w - rr, y + h);
+    c.lineTo(x + rr, y + h);
+    c.quadraticCurveTo(x, y + h, x, y + h - rr);
+    c.lineTo(x, y + rr);
+    c.quadraticCurveTo(x, y, x + rr, y);
+    c.closePath();
+  }
+
+  function render() {
+    const W = Math.max(1, window.innerWidth), H = Math.max(1, window.innerHeight);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const pw = Math.round(W * dpr), ph = Math.round(H * dpr);
+    if (canvas.width !== pw || canvas.height !== ph) { canvas.width = pw; canvas.height = ph; }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    const bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#081221');
+    bg.addColorStop(0.5, '#0d1a2f');
+    bg.addColorStop(1, '#060c16');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    const fit = Math.min(W / VW, H / VH);
+    const ox = (W - VW * fit) / 2, oy = (H - VH * fit) / 2;
+    ctx.save();
+    ctx.translate(ox, oy);
+    ctx.scale(fit, fit);
+
+    // Звёзды и мягкое свечение
+    for (const st of stars) {
+      ctx.globalAlpha = st.a;
+      ctx.fillStyle = '#cfe3ff';
+      ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, TAU); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    const halo = ctx.createRadialGradient(VW * 0.5, -60, 20, VW * 0.5, -60, 620);
+    halo.addColorStop(0, 'rgba(70, 130, 215, 0.16)');
+    halo.addColorStop(1, 'rgba(70, 130, 215, 0)');
+    ctx.fillStyle = halo;
+    ctx.fillRect(0, 0, VW, 420);
+
+    // Заголовок
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#edf4ff';
+    ctx.font = '700 23px "DejaVu Sans",Arial,sans-serif';
+    ctx.fillText('НЕЙСТОРМ · ЖИВОЙ ПАРАД ВСЕХ ЮНИТОВ', 32, 35);
+    ctx.fillStyle = 'rgba(176,203,238,0.82)';
+    ctx.font = '500 12.5px "DejaVu Sans",Arial,sans-serif';
+    ctx.fillText('15 юнитов · направленные непрерывно разворачиваются по кругу со всеми переходами (90° и 180°) · крылья гаргульи, сокола и астрального луча шелестят', 33, 59);
+
+    const COLS = 5, ROWS = 3;
+    const mx = 28, top = 80, bottom = VH - 10;
+    const cw = (VW - mx * 2) / COLS;
+    const ch = (bottom - top) / ROWS;
+    const unitScale = 1.5;
+    const padR = PAD_COLS;
+
+    for (let idx = 0; idx < entries.length; idx++) {
+      const e = entries[idx];
+      const col = idx % COLS, row = Math.floor(idx / COLS);
+      const x0 = mx + col * cw, y0 = top + row * ch;
+      const cx = x0 + cw / 2;
+      const ay = y0 + ch * 0.60;
+
+      // Панель ячейки
+      roundRectPath(ctx, x0 + 7, y0 + 6, cw - 14, ch - 12, 14);
+      const pg = ctx.createLinearGradient(0, y0, 0, y0 + ch);
+      pg.addColorStop(0, 'rgba(18, 36, 60, 0.72)');
+      pg.addColorStop(1, 'rgba(9, 19, 34, 0.72)');
+      ctx.fillStyle = pg;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(112, 160, 222, 0.16)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // Островная площадка под юнитом (на неё ложатся тени)
+      const pc = padR[e.element] || padR.sun;
+      const padCy = ay + 20;
+      const padG = ctx.createLinearGradient(0, padCy - 16, 0, padCy + 16);
+      padG.addColorStop(0, pc[0]);
+      padG.addColorStop(1, pc[1]);
+      ctx.save();
+      ctx.beginPath();
+      ctx.ellipse(cx, padCy, 60, 17, 0, 0, TAU);
+      ctx.fillStyle = padG;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(168, 214, 190, 0.22)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(cx - 10, padCy - 5, 30, 6, 0, Math.PI * 1.08, Math.PI * 1.85);
+      ctx.strokeStyle = 'rgba(205, 240, 220, 0.13)';
+      ctx.stroke();
+      ctx.restore();
+
+      // Юнит: рисуем тем же рендерером, что и в бою
+      ctx.save();
+      ctx.translate(cx, ay);
+      ctx.scale(unitScale, unitScale);
+      renderer.drawUnit(ctx, e.u, game.time, 1);
+      ctx.restore();
+
+      // Имя с цветной меткой стихии
+      const el = ELEMENTS[e.element] || ELEMENTS.sun;
+      ctx.font = '700 13px "DejaVu Sans",Arial,sans-serif';
+      ctx.textAlign = 'center';
+      const nameW = ctx.measureText(e.name).width;
+      ctx.fillStyle = el.light;
+      ctx.beginPath();
+      ctx.arc(cx - nameW / 2 - 10, y0 + ch - 38, 3.2, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#e9f1ff';
+      ctx.fillText(e.name, cx, y0 + ch - 33);
+
+      // Строка состояния: текущий вид / переход / парение
+      let status, statusCol = 'rgba(162, 193, 231, 0.78)';
+      if (e.directional) {
+        const ta = game.time - (e.u.turnStart === undefined ? -1e9 : e.u.turnStart);
+        const td = e.u.turnDur || 240;
+        const turning = e.u.turnFrom && e.u.turnFrom !== e.u.viewDir && ta >= 0 && ta < td;
+        if (turning) {
+          if (e.u.turnMid) status = 'разворот 180°';
+          else if (e.kind === 'gargoyle' || e.kind === 'ice_falcon') status = 'поворот 90° · 3/4';
+          else status = 'поворот 90°';
+          statusCol = 'rgba(255, 219, 138, 0.95)';
+        } else {
+          status = 'вид ' + (VIEW_LABELS[e.u.viewDir] || e.u.viewDir);
+          statusCol = 'rgba(160, 202, 250, 0.9)';
+        }
+      } else if (e.kind === 'ice_falcon') {
+        status = 'крылья шелестят';
+      } else if (e.isAir) {
+        status = 'парение · симметричный корпус';
+      }
+      ctx.font = '600 11px "DejaVu Sans",Arial,sans-serif';
+      ctx.fillStyle = statusCol;
+      ctx.fillText(status, cx, y0 + ch - 16);
+    }
+
+    ctx.restore();
+  }
+
+  // Начальный «прогрев»: сразу показываем несколько кадров вращения, чтобы на старте не было рывка.
+  const warm = params.get('paused') === '1' ? 0 : 0.9;
+  for (let t = 0; t < warm; t += 1 / 60) simulate(1 / 60);
+  render();
+
+  let last = performance.now();
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = clamp((now - last) / 1000, 0, 0.05);
+    last = now;
+    if (!paused) simulate(dt * speed);
+    render();
+  }
+  requestAnimationFrame(frame);
+
+  if (window.NETSTORM) {
+    window.NETSTORM.showcase = {
+      entries, render, simulate, togglePause, flipNow, ctx, canvas,
+      get elapsed() { return elapsed; },
+      get paused() { return paused; }
+    };
+  }
+}
+
+/* ============================================================================
    ЗАПУСК
    ========================================================================== */
 (function main() {
@@ -28910,6 +29260,11 @@ class UI {
   // За титульным экраном показываем сгенерированную карту (на паузе) — как живой фон.
   ui.titleOptions = Object.assign({}, ui.titleOptions, urlOpts);
   ui.startNewGame(seed, ui.titleOptions);
+  // ?showcase=1 — живой парад всех юнитов для визуальной проверки анимаций.
+  if (params.get('showcase') === '1') {
+    startUnitShowcase(game, ui, params);
+    return;
+  }
   ui.start();
   if (!autoStart) ui.showTitle();
 })();
