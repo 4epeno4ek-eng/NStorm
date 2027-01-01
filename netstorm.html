@@ -5371,17 +5371,20 @@ class Unit extends Entity {
       const diff = (ti - fi + 4) % 4;
       let mid = null, dur = 240, cw = true;
       const heavyAir = this.kind === 'gargoyle';
+      const falcon = this.kind === 'ice_falcon';
       if (diff === 2) {
         // Разворот на 180° проходит через боковой/фронтальный промежуточный вид, а не «бумажным» кульбитом.
         const cross = oldHX * vy - oldHY * vx;
         cw = cross >= -0.5;
         mid = ORDER[(fi + (cw ? 1 : 3)) % 4];
-        dur = heavyAir ? 500 : 360;
+        dur = heavyAir ? 500 : (falcon ? 420 : 360);
       } else if (diff === 3) {
         cw = false;
-        dur = heavyAir ? 340 : 240;
+        dur = heavyAir ? 340 : (falcon ? 280 : 240);
       } else if (heavyAir) {
         dur = 340;
+      } else if (falcon) {
+        dur = 280;
       }
       this.turnFrom = prev;
       this.turnMid = mid;
@@ -18852,21 +18855,23 @@ Object.assign(Renderer.prototype, {
       ctx.scale(sx, sy);
       ctx.translate(-cx, -cy);
       if (custom === 'gargoyle3q') this.drawGargoyleThreeQuarter(ctx, u, time, sideDir, back);
+      else if (custom === 'falcon3q') this.drawIceFalconThreeQuarter(ctx, u, time, sideDir, back);
       else this.drawUnitBody(ctx, u, time, zoom);
       ctx.restore();
     };
     const air = !!u.isAir;
     const gargoyle = u.kind === 'gargoyle';
+    const falcon = u.kind === 'ice_falcon';
     const quarterTurn = (a, b, e) => {
-      // Для гаргульи переход идёт тремя позами: старый вид -> 3/4-ракурс -> новый вид.
+      // Для гаргульи и сокола переход идёт тремя позами: старый вид -> 3/4-ракурс -> новый вид.
       // Наклон и сдвиг при этом непрерывны через весь поворот, без рывка и «бумажного» схлопывания.
       const first = e < 0.5;
       let view, custom = null, sideDir = 'right', back = false;
-      if (gargoyle) {
+      if (gargoyle || falcon) {
         if (e < 0.32) view = a;
         else if (e > 0.68) view = b;
         else {
-          custom = 'gargoyle3q';
+          custom = gargoyle ? 'gargoyle3q' : 'falcon3q';
           sideDir = (a === 'left' || a === 'right') ? a : ((b === 'left' || b === 'right') ? b : ((origFacing || 1) < 0 ? 'left' : 'right'));
           const vv = (a === 'down' || a === 'up') ? a : ((b === 'down' || b === 'up') ? b : 'down');
           back = vv === 'up';
@@ -18876,9 +18881,9 @@ Object.assign(Renderer.prototype, {
         view = first ? a : b;
       }
       const hop = Math.sin(e * Math.PI);
-      const rotAmp = gargoyle ? 0.26 : (air ? 0.16 : 0.11);
+      const rotAmp = gargoyle ? 0.26 : (falcon ? 0.2 : (air ? 0.16 : 0.11));
       const rot = sign * rotAmp * hop;
-      const tx = sign * (gargoyle ? 1.6 : (air ? 1.2 : 1.6)) * hop;
+      const tx = sign * (gargoyle ? 1.6 : (falcon ? 1.3 : (air ? 1.2 : 1.6))) * hop;
       const ty = (gargoyle ? -2.4 : (air ? -2.0 : -1.4)) * hop;
       const sx = 1 - (gargoyle ? 0.04 : (air ? 0.03 : 0.045)) * hop;
       const sy = 1 + (gargoyle ? 0.03 : (air ? 0.025 : 0.035)) * hop;
@@ -21402,6 +21407,83 @@ Object.assign(Renderer.prototype, {
     }
     // Ледяной блик на сгибе
     drawStarShape(ctx, wr[0] + 0.4, wr[1] - 0.6, 1.5, 0.7, 4, flap * 0.4, '#ffffff', el.color, 0.5);
+    ctx.restore();
+  },
+
+  /** Промежуточный 3/4-ракурс сокола для плавного поворота между профилем и анфасом/спиной. */
+  drawIceFalconThreeQuarter(ctx, u, time, sideDir, back) {
+    const el = ELEMENTS.ice, col = FACTIONS[u.faction];
+    const dx = sideDir === 'left' ? -1 : 1;
+    const flap = Math.sin(time * 0.02 + u.bobPhase + 0.25);
+    const bob = Math.sin(time * 0.006 + u.bobPhase) * 1.8;
+    ctx.save();
+    ctx.translate(u.x, u.y - 8 + bob);
+    // Дальнее крыло меньше и темнее
+    ctx.save(); ctx.translate(-dx * 1.2, 1.0); ctx.scale(0.8, 0.8);
+    this.drawIceFalconWing(ctx, -dx, flap * 0.85, el, true, 0.84);
+    ctx.restore();
+    // Хвостовой веер уходит в сторону, противоположную развороту
+    for (const [tx2, ty2, tl2] of [[-dx * 2.4, 8.2, 7.4], [-dx * 5.0, 6.8, 8.8], [-dx * 0.4, 8.8, 6.2]]) {
+      const sway = Math.sin(time * 0.004 + u.bobPhase + tx2) * 1.2;
+      fillPolygon(ctx, [[tx2 - 1.7, ty2], [tx2 + sway - dx * 0.8, ty2 + tl2], [tx2 + 1.7, ty2]], el.light, 'rgba(235, 252, 255, 0.86)', 0.66);
+      ctx.strokeStyle = 'rgba(110, 180, 220, 0.55)'; ctx.lineWidth = 0.55;
+      ctx.beginPath(); ctx.moveTo(tx2, ty2); ctx.lineTo(tx2 + sway - dx * 0.8, ty2 + tl2); ctx.stroke();
+    }
+    // Тело в 3/4
+    const bg = ctx.createLinearGradient(0, -9, 0, 10);
+    if (back) { bg.addColorStop(0, '#dff4ff'); bg.addColorStop(0.5, el.main); bg.addColorStop(1, '#3f8cbc'); }
+    else { bg.addColorStop(0, '#ffffff'); bg.addColorStop(0.5, el.light); bg.addColorStop(1, el.mid); }
+    ctx.beginPath(); ctx.ellipse(dx * 1.1, 1, 6.4, 9.0, 0.08 * dx, 0, TAU);
+    ctx.fillStyle = bg; ctx.fill();
+    ctx.strokeStyle = 'rgba(30, 90, 130, 0.78)'; ctx.lineWidth = 1; ctx.stroke();
+    if (back) {
+      ctx.strokeStyle = 'rgba(52, 118, 158, 0.55)'; ctx.lineWidth = 0.7; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(dx * 1.1, -4.6); ctx.lineTo(dx * 1.1, 7.4);
+      ctx.moveTo(dx * 1.1 - 2.8, -2.2); ctx.quadraticCurveTo(dx * 1.1 - 1.8, 3.2, dx * 1.1 - 1.2, 6.4);
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = 'rgba(120, 185, 220, 0.55)'; ctx.lineWidth = 0.65; ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(dx * 2.6, 0.8); ctx.quadraticCurveTo(dx * 3.8, 2.6, dx * 2.8, 4.4);
+      ctx.moveTo(dx * 2.0, 3.8); ctx.quadraticCurveTo(dx * 3.2, 5.4, dx * 2.0, 7.4);
+      ctx.stroke();
+    }
+    // Лапки
+    ctx.strokeStyle = '#d9effa'; ctx.lineWidth = 1.3;
+    const legX = dx * 1.8;
+    ctx.beginPath();
+    ctx.moveTo(legX - 1.6, 8.8); ctx.lineTo(legX - 2.4, 11.4); ctx.moveTo(legX - 1.6, 8.8); ctx.lineTo(legX - 0.6, 11.4);
+    ctx.moveTo(legX + 1.6, 8.8); ctx.lineTo(legX + 0.6, 11.4); ctx.moveTo(legX + 1.6, 8.8); ctx.lineTo(legX + 2.4, 11.4);
+    ctx.stroke();
+    // Голова повёрнута в сторону разворота
+    const hx = dx * 4.0, hy = -9.4;
+    // Хохолок-кристаллы, откинутые назад
+    fillPolygon(ctx, [[hx - dx * 1.2, hy - 3.4], [hx - dx * 5.2, hy - 9.2], [hx - dx * 2.4, hy - 2.2]], el.light, 'rgba(235, 252, 255, 0.85)', 0.7);
+    fillPolygon(ctx, [[hx - dx * 3.0, hy - 1.8], [hx - dx * 7.0, hy - 6.6], [hx - dx * 4.0, hy - 0.2]], '#ffffff', el.color, 0.7);
+    fillPolygon(ctx, [[hx + dx * 0.4, hy - 3.8], [hx - dx * 1.8, hy - 9.8], [hx + dx * 1.6, hy - 2.8]], el.light, el.color, 0.68);
+    ctx.fillStyle = back ? '#d6effc' : '#ffffff';
+    ctx.beginPath(); ctx.arc(hx, hy, 5.0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(120, 185, 220, 0.58)'; ctx.lineWidth = 0.8; ctx.stroke();
+    if (!back) {
+      // Ближний глаз крупнее, дальний чуть уже
+      ctx.fillStyle = '#143852'; ctx.beginPath(); ctx.arc(hx + dx * 1.3, hy - 0.8, 1.15, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(hx + dx * 1.55, hy - 1.15, 0.38, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#143852'; ctx.beginPath(); ctx.arc(hx - dx * 1.9, hy - 0.7, 0.85, 0, TAU); ctx.fill();
+      // Клюв в 3/4 — скошен в сторону разворота
+      fillPolygon(ctx, [[hx + dx * 3.4, hy - 1.6], [hx + dx * 9.2, hy + 0.6], [hx + dx * 8.2, hy + 2.8], [hx + dx * 3.0, hy + 1.6]], el.mid, el.light, 0.78);
+      fillPolygon(ctx, [[hx + dx * 3.8, hy + 1.4], [hx + dx * 7.8, hy + 2.5], [hx + dx * 5.2, hy + 3.6]], '#5c93b8', 'rgba(30, 80, 116, 0.65)', 0.5);
+    } else {
+      ctx.strokeStyle = 'rgba(70, 138, 178, 0.65)'; ctx.lineWidth = 0.7;
+      ctx.beginPath(); ctx.moveTo(hx, hy - 3.8); ctx.lineTo(hx, hy + 4.0); ctx.stroke();
+    }
+    // Ближнее крыло поверх корпуса
+    ctx.save(); ctx.translate(dx * 2.0, -1.2);
+    this.drawIceFalconWing(ctx, dx, flap, el, back, 1);
+    ctx.restore();
+    // Полоса фракции
+    ctx.fillStyle = col.main; ctx.globalAlpha = 0.85;
+    ctx.save(); ctx.translate(dx * 1.1, 0); ctx.fillRect(-5.2, 7.1, 10.4, 1.5); ctx.restore(); ctx.globalAlpha = 1;
     ctx.restore();
   },
 
