@@ -24298,7 +24298,7 @@ class UI {
       if (!spec) continue;
       const affordable = !!g.creative || g.energy.player + 1e-6 >= spec.cost;
       btn.classList.toggle('unaffordable', !affordable);
-      const activeNow = this.buildMode === action || (spec.isIceBridge && this.bridgeMode && this.bridgeKind === 'ice');
+      const activeNow = !!(this.buildMode === action || (spec.isIceBridge && this.bridgeMode && this.bridgeKind === 'ice'));
       btn.classList.toggle('active', activeNow);
     }
     this.resetBtn.classList.toggle('unaffordable', !g.creative && g.energy.player < 25);
