@@ -5184,9 +5184,9 @@ function airVisualLift(u) {
   if (!u || !u.isAir) return 0;
   const alt = (typeof u.airAltitude === 'number') ? Math.max(0, Math.min(1, u.airAltitude)) : 1;
   const base = {
-    air_balloon: 24, airship: 22, whirligig: 22, manowar: 23,
-    astral_ray: 22, gargoyle: 26, phantom: 24, ice_falcon: 21
-  }[u.kind] || 22;
+    air_balloon: 36, airship: 34, whirligig: 34, manowar: 35,
+    astral_ray: 34, gargoyle: 38, phantom: 36, ice_falcon: 32
+  }[u.kind] || 34;
   return base * alt;
 }
 
@@ -5281,14 +5281,14 @@ class Unit extends Entity {
   get isStasis() { return this.kind === 'snow_crawler' && this.game.time < (this.stasisUntil || 0); }
   get topAnchorY() {
     switch (this.kind) {
-      case 'air_balloon': return this.y - 74;
-      case 'airship': return this.y - 64;
-      case 'manowar': return this.y - 50;
-      case 'whirligig': return this.y - 41;
-      case 'gargoyle': return this.y - 54;
-      case 'phantom': return this.y - 38;
-      case 'astral_ray': return this.y - 40;
-      case 'ice_falcon': return this.y - 38;
+      case 'air_balloon': return this.y - 86;
+      case 'airship': return this.y - 76;
+      case 'manowar': return this.y - 62;
+      case 'whirligig': return this.y - 53;
+      case 'gargoyle': return this.y - 66;
+      case 'phantom': return this.y - 50;
+      case 'astral_ray': return this.y - 52;
+      case 'ice_falcon': return this.y - 50;
       case 'bulf': return this.y - 43;
       default: return this.y - 26;
     }
@@ -18632,14 +18632,14 @@ Object.assign(Renderer.prototype, {
     if (u.kind === 'priest') return -38;
     if (u.isAir) {
       switch (u.kind) {
-        case 'air_balloon': return -78;
-        case 'airship': return -66;
-        case 'whirligig': return -40;
-        case 'manowar': return -56;
-        case 'astral_ray': return -47;
-        case 'gargoyle': return -58;
-        case 'phantom': return -48;
-        case 'ice_falcon': return -53;
+        case 'air_balloon': return -90;
+        case 'airship': return -78;
+        case 'whirligig': return -52;
+        case 'manowar': return -68;
+        case 'astral_ray': return -59;
+        case 'gargoyle': return -70;
+        case 'phantom': return -60;
+        case 'ice_falcon': return -64;
       }
     }
     if (u.carryingPriest) return u.kind === 'bulf' ? -52 : -46;
