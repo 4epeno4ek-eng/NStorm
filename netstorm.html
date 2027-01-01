@@ -19800,21 +19800,6 @@ Object.assign(Renderer.prototype, {
       ctx.beginPath(); ctx.arc(rx, ry, 0.75, 0, TAU); ctx.fill();
     }
     ctx.restore();
-    // Фракционный флажок на вершине оболочки
-    {
-      const topFl = ey - 17.2;
-      const wv = Math.sin(time * 0.008 + (u.id || 0)) * 1.4;
-      ctx.strokeStyle = 'rgba(232, 244, 255, 0.8)'; ctx.lineWidth = 1.1;
-      ctx.beginPath(); ctx.moveTo(0, topFl + 1); ctx.lineTo(0, topFl - 5.5); ctx.stroke();
-      ctx.fillStyle = col.main;
-      ctx.beginPath();
-      ctx.moveTo(0, topFl - 5.5);
-      ctx.quadraticCurveTo(4.5, topFl - 5 + wv, 8.5, topFl - 3 - wv);
-      ctx.lineTo(8.5, topFl + 0.5 - wv);
-      ctx.quadraticCurveTo(4.5, topFl - 0.5 + wv, 0, topFl - 0.5);
-      ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = col.light; ctx.lineWidth = 0.65; ctx.stroke();
-    }
     // Горизонтальные декоративные ленты и заплатка на оболочке
     ctx.strokeStyle = 'rgba(255, 246, 214, 0.28)'; ctx.lineWidth = 1;
     ctx.beginPath();
@@ -19962,21 +19947,6 @@ Object.assign(Renderer.prototype, {
     ctx.restore();
     // Верхний плавник-стабилизатор
     fillPolygon(ctx, [[-9, -34.2 + bob], [-14, -41.5 + bob], [-1, -35.4 + bob], [3, -34 + bob]], el.mid, el.light, 0.9);
-    // Мачта и фракционный флажок над оболочкой
-    {
-      const topY = -35.5 + bob;
-      const wv = Math.sin(time * 0.007 + (u.id || 0)) * 1.6;
-      ctx.strokeStyle = 'rgba(232, 244, 255, 0.8)'; ctx.lineWidth = 1.15;
-      ctx.beginPath(); ctx.moveTo(-4, topY + 1); ctx.lineTo(-4, topY - 8); ctx.stroke();
-      ctx.fillStyle = col.main;
-      ctx.beginPath();
-      ctx.moveTo(-4, topY - 8);
-      ctx.quadraticCurveTo(-10, topY - 7 + wv, -16, topY - 5 - wv);
-      ctx.lineTo(-16, topY - 1 - wv);
-      ctx.quadraticCurveTo(-10, topY - 3 + wv, -4, topY - 3);
-      ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = col.light; ctx.lineWidth = 0.65; ctx.stroke();
-    }
     // Носовой обтекатель
     fillPolygon(ctx, [[20, -25 + bob], [25, -25 + bob], [24, -23 + bob], [20, -21.5 + bob]], el.dark, el.light, 0.8);
     // Подвесы гондолы
