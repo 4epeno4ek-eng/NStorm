@@ -12950,8 +12950,20 @@ class Renderer {
     // Гейзер — часть острова, поэтому его плита использует палитру родного биома,
     // а не отдельную сине-серую (иначе выглядит как кусок чужого острова).
     const palette = PALETTES[bi] || PALETTES[0];
-    const region = hash2(Math.floor(x / 2), Math.floor(y / 2), S + 5);
-    const base = palette[Math.floor(clamp(h1 * 0.5 + region * 0.5, 0, 0.999) * palette.length)];
+    // Плавное цветовое поле по мировым координатам (без привязки к сетке тайлов):
+    // соседние клетки получают близкие оттенки, поэтому «шахматки» и квадратов не видно.
+    const fieldAt = (fx, fy) => {
+      const cell = 52;
+      const gx = fx / cell, gy = fy / cell;
+      const ix = Math.floor(gx), iy = Math.floor(gy);
+      const tx = gx - ix, ty = gy - iy;
+      const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+      const v00 = hash2(ix, iy, S + 552), v10 = hash2(ix + 1, iy, S + 552);
+      const v01 = hash2(ix, iy + 1, S + 552), v11 = hash2(ix + 1, iy + 1, S + 552);
+      return (v00 * (1 - sx) + v10 * sx) * (1 - sy) + (v01 * (1 - sx) + v11 * sx) * sy;
+    };
+    const baseN = fieldAt(px + T * 0.5, py + T * 0.5);
+    const base = palette[Math.floor(clamp(baseN * 0.86 + 0.06, 0, 0.999) * palette.length)];
 
     // --- Неровная «каменная мозаика»: углы и рёбра тайлов смещаются согласованно,
     //     поэтому соседние тайлы стыкуются без щелей, а квадратная сетка исчезает. ---
@@ -13010,13 +13022,11 @@ class Renderer {
     strokePolygon(ctx, pts, true);
     ctx.fillStyle = base;
     ctx.fill();
-    const g = ctx.createLinearGradient(0, py - 3, 0, py + T + 3);
-    g.addColorStop(0, SHADE[0]);
-    g.addColorStop(0.42, 'rgba(225, 242, 255, 0.0)');
-    g.addColorStop(0.62, 'rgba(4, 10, 22, 0.0)');
-    g.addColorStop(1, SHADE[1]);
-    ctx.fillStyle = g;
-    ctx.fill();
+    // Тонкая обводка тем же тоном перекрывает полупрозрачные швы сглаживания на стыках тайлов.
+    ctx.strokeStyle = base;
+    ctx.lineWidth = 1.15;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
     // Каменная фактура каждой плиты: мягкие пятна породы, зернистость, поры и микротрещины.
     for (let i = 0; i < 4; i++) {
       const bx = px + 4 + hs(1000 + i) * (T - 8), by = py + 4 + hs(1010 + i) * (T - 8);
@@ -13073,10 +13083,11 @@ class Renderer {
       for (let i = 1; i < arr.length; i++) ctx.lineTo(arr[i][0], arr[i][1]);
       ctx.stroke();
     };
-    strokePts(topSeg.map(q => [q[0], q[1] + 2.4]), GRAIN[0], 1.0);
-    strokePts(leftSeg.map(q => [q[0] + 2.2, q[1]]), GRAIN[0], 0.95);
-    strokePts(botSeg.map(q => [q[0], q[1] - 2.4]), GRAIN[1], 1.3);
-    strokePts(rightSeg.map(q => [q[0] - 2.2, q[1]]), GRAIN[1], 1.2);
+    // Фаска только по внешнему контуру острова; внутри острова никаких рамок и швов между клетками.
+    if (!nN) strokePts(topSeg.map(q => [q[0], q[1] + 2.4]), GRAIN[0], 1.0);
+    if (!nW) strokePts(leftSeg.map(q => [q[0] + 2.2, q[1]]), GRAIN[0], 0.95);
+    if (!nS) strokePts(botSeg.map(q => [q[0], q[1] - 2.4]), GRAIN[1], 1.3);
+    if (!nE) strokePts(rightSeg.map(q => [q[0] - 2.2, q[1]]), GRAIN[1], 1.2);
 
     // Сколы-обломки, торчащие за кромку (добавляют «грубость» силуэту)
     const chunkStroke = bi === 1 ? 'rgba(48, 72, 104, 0.6)' : (bi === 3 ? 'rgba(2, 2, 6, 0.75)' : 'rgba(6, 12, 24, 0.62)');
@@ -13111,9 +13122,11 @@ class Renderer {
       ['rgba(60, 36, 96, 0.55)', 'rgba(66, 40, 104, 0.36)', 'rgba(150, 100, 220, 0.32)', 'rgba(30, 16, 56, 0.4)', 'rgba(210, 160, 255, 0.55)']
     ][bi] || ['rgba(38, 84, 64, 0.56)', 'rgba(44, 88, 68, 0.38)', 'rgba(92, 156, 112, 0.32)', 'rgba(28, 66, 54, 0.34)', 'rgba(132, 200, 126, 0.45)'];
     if (forestD) {
-      strokePolygon(ctx, pts, true);
-      ctx.fillStyle = forestD >= 2 ? FLOOR[0] : FLOOR[1];
-      ctx.fill();
+      // Лесная подстилка — неровные перекрывающиеся пятна, а не квадрат в границах клетки.
+      fillPolygon(ctx, blobPts(px + T * 0.5, py + T * 0.5, T * 0.47, T * 0.45, hs(620) * TAU, 620, 11),
+        forestD >= 2 ? FLOOR[0] : FLOOR[1], null);
+      fillPolygon(ctx, blobPts(px + T * (0.34 + hs(621) * 0.32), py + T * (0.36 + hs(622) * 0.3), T * 0.3, T * 0.27, hs(623) * TAU, 623, 9),
+        forestD >= 2 ? FLOOR[1] : FLOOR[2], null);
       for (let i = 0; i < 4; i++) {
         ctx.fillStyle = i % 2 ? FLOOR[2] : FLOOR[3];
         ctx.beginPath();
@@ -13798,8 +13811,6 @@ class Renderer {
         }
       }
 
-      // Лёгкая тень под плитой у внутренних тайлов
-      if (nS) { ctx.fillStyle = bi === 1 ? 'rgba(20, 40, 70, 0.12)' : 'rgba(4, 10, 22, 0.10)'; ctx.fillRect(px + 1, py + T - 3.5, T - 2, 3.5); }
       // Светящиеся кристаллы/угольки в породе (статичный bloom в кэше) — частота и цвет по биому
       const gemChance = [0.10, 0.12, 0.08, 0.14, 0.24, 0.08, 0.16][bi] || 0.10;
       if (hs(610) > 1 - gemChance) {
