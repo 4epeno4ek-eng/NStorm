@@ -424,9 +424,12 @@ button { font-family: inherit; }
 .map-slot { width: 132px; height: 99px; }
 .panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 7.5px; font-weight: 800; letter-spacing: 1px; color: #8fb4df; text-transform: uppercase; line-height: 1.2; white-space: nowrap; }
 .panel-tip { color: #6f91bb; letter-spacing: 0.25px; font-weight: 600; font-size: 8px; text-transform: none; }
-.build-row { display: flex; gap: 3px; align-items: stretch; }
+/* Панель строительства всегда резервирует 8 колонок (максимальный ростер — Солнце),
+   поэтому при смене стихии ширина дока и ряд вкладок не прыгают. */
+.build-panel { --build-col: 54px; --build-gap: 3px; }
+.build-row { display: grid; grid-template-columns: repeat(8, var(--build-col)); gap: var(--build-gap); align-items: stretch; }
 .build-btn {
-  position: relative; width: 54px; height: 67px; padding: 2px 1px 3px; flex-shrink: 0;
+  position: relative; width: var(--build-col); height: 67px; padding: 2px 1px 3px; flex-shrink: 0;
   display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
   background: linear-gradient(180deg, rgba(28, 48, 86, 0.8), rgba(10, 19, 41, 0.9));
   border: 1px solid rgba(102, 160, 232, 0.23); border-radius: 9px; color: #d7e7ff; cursor: pointer;
@@ -581,14 +584,14 @@ button { font-family: inherit; }
 .priest-card.shielded { border-color: rgba(255, 222, 140, 0.7); background: rgba(48, 40, 18, 0.55); box-shadow: 0 0 16px rgba(255, 210, 110, 0.16); }
 .priest-card.shielded .priest-state { color: #ffe6a6; }
 
-.element-tabs { display: flex; gap: 3px; align-items: stretch; flex-wrap: wrap; }
+.element-tabs { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; align-items: stretch; }
 .elem-tab {
   --el: #ffd166;
-  position: relative; flex: 1 1 58px; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 4px;
-  padding: 2px 4px 2px; border-radius: 6px 6px 4px 4px;
+  position: relative; min-width: 0; display: flex; align-items: center; justify-content: center; gap: 3px;
+  padding: 2px 2px 2px; border-radius: 6px 6px 4px 4px;
   background: linear-gradient(180deg, rgba(25, 42, 74, 0.72), rgba(9, 17, 36, 0.84));
   border: 1px solid rgba(100, 158, 230, 0.22); color: #a7c0e2;
-  font-family: inherit; font-size: 8px; font-weight: 800; letter-spacing: 0.4px; line-height: 1.1; text-transform: uppercase;
+  font-family: inherit; font-size: 7.6px; font-weight: 800; letter-spacing: 0.2px; line-height: 1.1; text-transform: uppercase;
   white-space: nowrap; cursor: pointer; transition: color 0.12s, border-color 0.12s, background 0.12s, transform 0.1s, box-shadow 0.12s;
 }
 .elem-tab:hover { color: #fff; border-color: var(--el); transform: translateY(-1px); }
@@ -1030,7 +1033,8 @@ button { font-family: inherit; }
   .enemy-card .priest-hpbar { width: 54px; }
   .enemy-card .priest-name { max-width: 86px; font-size: 6.5px; }
   .dock-panel { padding: 4px 5px 5px; }
-  .build-btn { width: 50px; height: 63px; }
+  .build-panel { --build-col: 50px; }
+  .build-btn { height: 63px; }
   .build-icon { width: 22px; height: 22px; }
   .build-name { font-size: 7px; min-height: 14px; }
   .build-cost { font-size: 9px; }
@@ -1049,8 +1053,8 @@ button { font-family: inherit; }
   .help-grid { grid-template-columns: 1fr; }
   .result-stats { grid-template-columns: repeat(2, 1fr); }
   .modal-card { padding: 20px 16px 18px; }
-  .build-row { gap: 2px; }
-  .build-btn { width: 46px; height: 62px; }
+  .build-panel { --build-col: 46px; --build-gap: 2px; }
+  .build-btn { height: 62px; }
   .build-icon { width: 21px; height: 21px; }
   .build-name { font-size: 6.8px; min-height: 14px; }
   .build-cost { font-size: 8.5px; }
@@ -1096,12 +1100,12 @@ button { font-family: inherit; }
   .panel-tip { display: none; }
   .hint-panel { display: none !important; }
   .map-slot { width: 92px; height: 68px; }
-  .build-row { gap: 2px; }
-  .build-btn { width: 45px; height: 59px; padding: 2px 1px; }
+  .build-panel { --build-col: 45px; --build-gap: 2px; }
+  .build-btn { height: 59px; padding: 2px 1px; }
   .build-icon { width: 21px; height: 21px; margin-top: 2px; }
   .build-name { font-size: 6.5px; min-height: 12px; }
   .build-cost { font-size: 8px; }
-  .elem-tab { font-size: 7px; padding: 2px 3px; gap: 3px; }
+  .elem-tab { font-size: 6.5px; padding: 2px 1px; gap: 2px; letter-spacing: 0.05px; }
   .piece-current { width: 62px; height: 44px; }
   .piece-current canvas { width: 62px; height: 44px; }
   .piece-next-wrap { display: none; }
@@ -1189,7 +1193,8 @@ button { font-family: inherit; }
   .touch-confirm .tc-glyph { font-size: 15px; margin-bottom: 1px; }
   #dock { padding-right: 150px; }
   .map-slot { width: 76px; height: 58px; }
-  .build-btn { width: 42px; height: 56px; }
+  .build-panel { --build-col: 42px; --build-gap: 2px; }
+  .build-btn { height: 56px; }
   .build-icon { width: 19px; height: 19px; }
   .piece-current { display: none; }
   .bridge-content { gap: 3px; }
