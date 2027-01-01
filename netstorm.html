@@ -5179,6 +5179,17 @@ class Building extends Entity {
    ========================================================================== */
 const PRIEST_PICKUP_RANGE = 1.65 * TILE;
 
+/** Визуальный подъём воздушного юнита над землёй: 0 — у цели/низко, 1 — крейсерская высота. */
+function airVisualLift(u) {
+  if (!u || !u.isAir) return 0;
+  const alt = (typeof u.airAltitude === 'number') ? Math.max(0, Math.min(1, u.airAltitude)) : 1;
+  const base = {
+    air_balloon: 13, airship: 11, whirligig: 12, manowar: 11,
+    astral_ray: 11, gargoyle: 15, phantom: 12, ice_falcon: 11
+  }[u.kind] || 11;
+  return base * alt;
+}
+
 class Unit extends Entity {
   constructor(game, faction, kind, tx, ty) {
     const spec = UNIT_SPECS[kind] || UNIT_SPECS.golem;
@@ -5207,6 +5218,7 @@ class Unit extends Entity {
     this.turnStart = -1e9;
     this.turnDur = 240;
     this.bobPhase = Math.random() * TAU;
+    this.airAltitude = 1;
     this.moving = false;
     this.isTransport = TRANSPORT_KINDS.has(kind);
     this.isAutonomous = AUTONOMOUS_KINDS.has(kind);
@@ -5270,9 +5282,10 @@ class Unit extends Entity {
   get topAnchorY() {
     switch (this.kind) {
       case 'air_balloon': return this.y - 62;
-      case 'airship': return this.y - 50;
+      case 'airship': return this.y - 52;
       case 'manowar': return this.y - 38;
-      case 'whirligig': return this.y - 27;
+      case 'whirligig': return this.y - 29;
+      case 'gargoyle': return this.y - 30;
       case 'bulf': return this.y - 43;
       default: return this.y - 26;
     }
@@ -5286,6 +5299,44 @@ class Unit extends Entity {
   }
   get isShielded() { return this.kind === 'priest' && this.game.time < this.shieldUntil; }
   get canCaptureTarget() { return this.isTransport; }
+
+  /** Плавная высота полёта: крейсерская над островами и снижение при подходе к цели/атаке. */
+  updateAirAltitude(dt) {
+    const g = this.game;
+    let desired = 1;
+    // Атакующие летуны снижаются к цели ещё до входа в радиус атаки.
+    if (this.isAutonomous && this.autoTarget) {
+      const t = this.autoTarget;
+      const range = (this.stats.attackRange || 0) + 28;
+      const edge = Math.max(3.2 * TILE, range + 44);
+      const d = Math.hypot(t.x - this.x, t.y - this.y);
+      if (d < edge) {
+        const k = clamp((d - range * 0.55) / Math.max(1, edge - range * 0.55), 0, 1);
+        desired = Math.min(desired, 0.08 + 0.92 * k);
+      }
+    }
+    if (this.attackFxAt !== undefined) {
+      const age = g.time - this.attackFxAt;
+      if (age >= 0 && age < 520) desired = Math.min(desired, 0.1);
+    }
+    // Транспортники снижаются у сферы/Жреца, у Алтаря и у ручной точки назначения.
+    if (this.isTransport) {
+      const orb = this.targetOrb;
+      if (orb && orb.active && Math.hypot(orb.x - this.x, orb.y - this.y) < 1.7 * TILE) desired = Math.min(desired, 0.18);
+      const pr = this.targetPriest;
+      if (pr && pr.alive && Math.hypot(pr.x - this.x, pr.y - this.y) < 1.7 * TILE) desired = Math.min(desired, 0.18);
+      const altar = g.altars && g.altars[this.faction];
+      if (altar && altar.alive && Math.hypot(altar.x - this.x, altar.y - this.y) < 2.1 * TILE) desired = Math.min(desired, 0.24);
+      if (this.manualMode && this.manualDestX !== undefined && this.manualDestY !== undefined) {
+        const dm = Math.hypot(this.manualDestX - this.x, this.manualDestY - this.y);
+        if (dm < 1.7 * TILE) desired = Math.min(desired, 0.14 + 0.5 * clamp(dm / (1.7 * TILE), 0, 1));
+      }
+      if (this.carrying || this.carryingPriest) desired = Math.min(desired, 0.72);
+    }
+    const rate = desired < this.airAltitude ? 9 : 3.2;
+    this.airAltitude += (desired - this.airAltitude) * (1 - Math.exp(-dt * rate));
+    this.airAltitude = clamp(this.airAltitude, 0, 1);
+  }
 
   /** Сглаженное направление движения и выбор вида наземного юнита (4 стороны). */
   updateViewHeading(dt, prevX, prevY) {
@@ -5309,15 +5360,18 @@ class Unit extends Entity {
       const fi = ORDER.indexOf(prev), ti = ORDER.indexOf(nd);
       const diff = (ti - fi + 4) % 4;
       let mid = null, dur = 240, cw = true;
+      const heavyAir = this.kind === 'gargoyle';
       if (diff === 2) {
         // Разворот на 180° проходит через боковой/фронтальный промежуточный вид, а не «бумажным» кульбитом.
         const cross = oldHX * vy - oldHY * vx;
         cw = cross >= -0.5;
         mid = ORDER[(fi + (cw ? 1 : 3)) % 4];
-        dur = 360;
+        dur = heavyAir ? 460 : 360;
       } else if (diff === 3) {
         cw = false;
-        dur = 240;
+        dur = heavyAir ? 300 : 240;
+      } else if (heavyAir) {
+        dur = 300;
       }
       this.turnFrom = prev;
       this.turnMid = mid;
@@ -5345,6 +5399,7 @@ class Unit extends Entity {
       else this.updateTransporter(dt);
     }
     else if (this.isAutonomous) this.updateAutonomous(dt);
+    if (this.isAir) this.updateAirAltitude(dt);
     // Наземные юниты и избранные летуны (дирижабль, вертушка, гаргулья) поворачивают корпус по вектору движения.
     const directionalAir = this.kind === 'airship' || this.kind === 'whirligig' || this.kind === 'gargoyle';
     if (!this.carriedBy && !this.falling && (!this.isAir || directionalAir)) this.updateViewHeading(dt, prevX, prevY);
@@ -5417,14 +5472,14 @@ class Unit extends Entity {
             case 'gargoyle': {
               const bob = Math.sin(time * 0.004 + ph) * 2;
               if (dir4 && vd === 'down') {
-                // Анфас: шлейф за крыльями сверху.
-                tx = this.x; ty = this.y - 21 + bob;
+                // Анфас: шлейф за крыльями сверху (гаргулья уменьшена до 0.82).
+                tx = this.x; ty = this.y - 24 + bob;
               } else if (dir4 && vd === 'up') {
                 // Со спины: шлейф от кончика хвоста.
-                tx = this.x; ty = this.y + 10 + bob;
+                tx = this.x; ty = this.y + 9 + bob;
               } else {
                 // Профиль: кончик хвоста/задняя кромка крыла.
-                tx = this.x - backDir * 19.5; ty = this.y - 1 + bob;
+                tx = this.x - backDir * 17.5; ty = this.y - 2.2 + bob;
               }
               break;
             }
@@ -5442,6 +5497,8 @@ class Unit extends Entity {
             }
             default: tx = this.x - dirBack * 8; ty = this.y - 6; break;
           }
+          // Точка вылета поднимается вместе с корпусом на текущей высоте полёта.
+          ty -= airVisualLift(this);
           // Направление выброса шлейфа: назад относительно фактического движения (в т.ч. вниз/вверх).
           const trailAngle = dir4
             ? (vd === 'right' ? Math.PI : (vd === 'left' ? 0 : (vd === 'down' ? -Math.PI / 2 : Math.PI / 2)))
@@ -18577,7 +18634,7 @@ Object.assign(Renderer.prototype, {
         case 'whirligig': return -27;
         case 'manowar': return -37;
         case 'astral_ray': return -44;
-        case 'gargoyle': return -48;
+        case 'gargoyle': return -44;
         case 'phantom': return -40;
         case 'ice_falcon': return -44;
       }
@@ -18594,7 +18651,33 @@ Object.assign(Renderer.prototype, {
     }
   },
 
+  /** Общая мягкая тень под воздушным юнитом: при подъёме светлее/шире, при снижении — темнее и ближе. */
+  drawAirUnitShadow(ctx, u, time) {
+    const alt = (typeof u.airAltitude === 'number') ? clamp(u.airAltitude, 0, 1) : 1;
+    const spec = {
+      air_balloon: { rx: 12, ry: 4.0, oy: 11 },
+      airship: { rx: 17.5, ry: 4.9, oy: 10 },
+      whirligig: { rx: 8.0, ry: 2.8, oy: 8 },
+      manowar: { rx: 13, ry: 4.2, oy: 10 },
+      astral_ray: { rx: 10, ry: 3.4, oy: 8 },
+      gargoyle: { rx: 11.5, ry: 3.9, oy: 13 },
+      phantom: { rx: 9, ry: 3.2, oy: 8 },
+      ice_falcon: { rx: 8.5, ry: 3.0, oy: 8 }
+    }[u.kind] || { rx: 10, ry: 3.4, oy: 9 };
+    const k = 1 + 0.18 * alt;
+    const a = 0.31 * (1 - 0.32 * alt);
+    const px = u.x, py = u.y + spec.oy + alt * 1.6;
+    ctx.save();
+    ctx.fillStyle = 'rgba(2, 6, 14, ' + (a * 0.42).toFixed(3) + ')';
+    ctx.beginPath(); ctx.ellipse(px, py + 0.6, spec.rx * k * 1.36, spec.ry * k * 1.45, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(2, 6, 14, ' + a.toFixed(3) + ')';
+    ctx.beginPath(); ctx.ellipse(px, py, spec.rx * k, spec.ry * k, 0, 0, TAU); ctx.fill();
+    ctx.restore();
+  },
+
   drawUnit(ctx, u, time, zoom) {
+    const airLift = u.isAir ? airVisualLift(u) : 0;
+    if (u.isAir) this.drawAirUnitShadow(ctx, u, time);
     if (u.faction === 'player' && this.ui && this.ui.selectedTransport === u) {
       const pr = ((time - this.game.gameOverAt) % 900) / 900;
       ctx.save();
@@ -18616,12 +18699,20 @@ Object.assign(Renderer.prototype, {
     if (atkAge >= 0 && atkAge < 260) {
       const ap = atkAge / 260;
       const k = Math.sin(ap * Math.PI);
-      const amp = u.kind === 'gargoyle' ? 10 : (u.kind === 'ice_falcon' ? 8 : (u.kind === 'whirligig' ? 5 : 3));
-      ctx.translate((u.facing || 1) * amp * k, 0);
+      const amp = u.kind === 'gargoyle' ? 9 : (u.kind === 'ice_falcon' ? 8 : (u.kind === 'whirligig' ? 5 : 3));
+      let ldx = (u.facing || 1), ldy = 0;
+      if (u.kind === 'airship' || u.kind === 'whirligig' || u.kind === 'gargoyle') {
+        if (u.viewDir === 'down') { ldx = 0; ldy = 1; }
+        else if (u.viewDir === 'up') { ldx = 0; ldy = -1; }
+        else if (u.viewDir === 'left') { ldx = -1; ldy = 0; }
+        else if (u.viewDir === 'right') { ldx = 1; ldy = 0; }
+      }
+      ctx.translate(ldx * amp * k, ldy * amp * k);
       ctx.translate(u.x, u.y - 6);
       ctx.scale(1 + 0.06 * k, 1 - 0.05 * k);
       ctx.translate(-u.x, -(u.y - 6));
     }
+    if (airLift) ctx.translate(0, -airLift);
     const groundTurn = (u.kind === 'golem' || u.kind === 'skater' || u.kind === 'crab' || u.kind === 'bulf' ||
       u.kind === 'basalt_crawler' || u.kind === 'snow_crawler' || u.kind === 'priest' ||
       u.kind === 'airship' || u.kind === 'whirligig' || u.kind === 'gargoyle');
@@ -18638,12 +18729,12 @@ Object.assign(Renderer.prototype, {
     if (u.alive && hpRatio < 0.38 && u.kind !== 'priest') {
       const t = time * 0.001;
       const seed = (u.id || 0) * 0.73;
-      let baseY = u.y + (u.isAir ? -10 : 0) - 14;
+      let baseY = u.y + (u.isAir ? -10 : 0) - 14 - airLift;
       // У новых летунов дым и огонь привязаны к их реальной геометрии (оболочка/корпус/спина).
-      if (u.kind === 'airship') baseY = u.y - 36;
-      else if (u.kind === 'whirligig') baseY = u.y - 13;
-      else if (u.kind === 'gargoyle') baseY = u.y - 16;
-      else if (u.kind === 'phantom') baseY = u.y - 16;
+      if (u.kind === 'airship') baseY = u.y - 36 - airLift;
+      else if (u.kind === 'whirligig') baseY = u.y - 13 - airLift;
+      else if (u.kind === 'gargoyle') baseY = u.y - 16 - airLift;
+      else if (u.kind === 'phantom') baseY = u.y - 16 - airLift;
       ctx.save();
       for (let i = 0; i < 3; i++) {
         const ph = (t * 0.55 + i * 0.37 + seed) % 1;
@@ -18675,7 +18766,7 @@ Object.assign(Renderer.prototype, {
     const hurtAge = time - (u.lastHurtFxAt === undefined ? -1e9 : u.lastHurtFxAt);
     if (hurtAge >= 0 && hurtAge < 150) {
       const ha = (1 - hurtAge / 150) * 0.55;
-      const hcx = u.x, hcy = u.kind === 'priest' ? u.y - 9 : u.y + (u.isAir ? -8 : -2);
+      const hcx = u.x, hcy = u.kind === 'priest' ? u.y - 9 : u.y + (u.isAir ? -8 - airLift : -2);
       const hr = u.kind === 'priest' ? 23 : 20;
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
@@ -18740,19 +18831,19 @@ Object.assign(Renderer.prototype, {
       ctx.restore();
     };
     const air = !!u.isAir;
+    const gargoyle = u.kind === 'gargoyle';
     const quarterTurn = (a, b, e) => {
-      // Кадр меняется один раз, в середине перехода; раньше и позже рисуется только одна поза.
-      // Наклон корпуса и лёгкое приседание/подъём создают ощущение шага/крена, но без «призрака» и без схлопывания.
+      // Кадр меняется один раз, в середине перехода; наклон и сдвиг непрерывны через весь поворот,
+      // поэтому в момент смены позы нет рывка — силуэт плавно «закладывает» манёвр.
       const first = e < 0.5;
-      const t = first ? e * 2 : (e - 0.5) * 2;
-      const se = smooth(t);
       const view = first ? a : b;
-      const rot = (first ? -sign : sign) * (air ? 0.16 : 0.11) * se;
-      const tx = (first ? -sign : sign) * (air ? 1.2 : 1.6) * se;
       const hop = Math.sin(e * Math.PI);
-      const ty = (air ? -2.0 : -1.4) * hop;
-      const sx = 1 - (air ? 0.03 : 0.045) * hop;
-      const sy = 1 + (air ? 0.025 : 0.035) * hop;
+      const rotAmp = gargoyle ? 0.26 : (air ? 0.16 : 0.11);
+      const rot = sign * rotAmp * hop;
+      const tx = sign * (gargoyle ? 1.6 : (air ? 1.2 : 1.6)) * hop;
+      const ty = (gargoyle ? -2.4 : (air ? -2.0 : -1.4)) * hop;
+      const sx = 1 - (gargoyle ? 0.04 : (air ? 0.03 : 0.045)) * hop;
+      const sy = 1 + (gargoyle ? 0.03 : (air ? 0.025 : 0.035)) * hop;
       // Короткая дуга у ног в момент смены кадра (у летунов — лёгкий вихрь-след).
       if (!air) {
         ctx.save();
@@ -19786,8 +19877,6 @@ Object.assign(Renderer.prototype, {
     const dir = u.facing || 1;
 
     ctx.save();
-    ctx.fillStyle = 'rgba(2, 6, 14, 0.24)';
-    ctx.beginPath(); ctx.ellipse(u.x, u.y + 11, 12, 4, 0, 0, TAU); ctx.fill();
     ctx.translate(u.x, u.y - dir * 0 + (dir < 0 ? 0 : 0));
 
     // Оболочка шара
@@ -19919,8 +20008,6 @@ Object.assign(Renderer.prototype, {
     const dir = u.facing || 1;
 
     ctx.save();
-    ctx.fillStyle = 'rgba(2, 6, 14, 0.24)';
-    ctx.beginPath(); ctx.ellipse(u.x, u.y + 10, 18, 5, 0, 0, TAU); ctx.fill();
     ctx.translate(u.x, u.y);
     ctx.scale(dir, 1);
     ctx.rotate(moving ? -0.035 : 0);
@@ -20048,8 +20135,6 @@ Object.assign(Renderer.prototype, {
     const moving = u.moving;
     const bob = Math.sin(time * 0.003 + u.bobPhase) * 1.4;
     ctx.save();
-    ctx.fillStyle = 'rgba(2, 6, 14, 0.24)';
-    ctx.beginPath(); ctx.ellipse(u.x, u.y + 10, 17, 4.8, 0, 0, TAU); ctx.fill();
     ctx.translate(u.x, u.y);
     // Хвостовые плавники, выглядывающие из-за оболочки
     fillPolygon(ctx, [[-12, -28 + bob], [-22, -32 + bob], [-23, -25 + bob], [-14, -22 + bob]], el.dark, el.light, 0.85);
@@ -20139,8 +20224,6 @@ Object.assign(Renderer.prototype, {
     const moving = u.moving;
     const bob = Math.sin(time * 0.003 + u.bobPhase) * 1.4;
     ctx.save();
-    ctx.fillStyle = 'rgba(2, 6, 14, 0.24)';
-    ctx.beginPath(); ctx.ellipse(u.x, u.y + 10, 17, 4.8, 0, 0, TAU); ctx.fill();
     ctx.translate(u.x, u.y);
     // Хвостовое оперение: боковые и верхний плавники
     fillPolygon(ctx, [[-12, -28 + bob], [-23, -34 + bob], [-24, -24 + bob], [-14, -21 + bob]], el.mid, el.light, 0.95);
@@ -20247,8 +20330,6 @@ Object.assign(Renderer.prototype, {
     const dir = u.facing || 1;
 
     ctx.save();
-    ctx.fillStyle = 'rgba(2, 6, 14, 0.22)';
-    ctx.beginPath(); ctx.ellipse(u.x, u.y + 8, 7.8, 2.8, 0, 0, TAU); ctx.fill();
     ctx.translate(u.x, u.y - 4 + bob);
     ctx.scale(dir * 0.86, 0.86);
     // Вихревое кольцо вокруг винта
@@ -20322,8 +20403,6 @@ Object.assign(Renderer.prototype, {
     const sf = u.slowFactor ? u.slowFactor() : 1;
     const spin = time * 0.016 * sf + u.bobPhase;
     ctx.save();
-    ctx.fillStyle = 'rgba(2, 6, 14, 0.22)';
-    ctx.beginPath(); ctx.ellipse(u.x, u.y + 8, 7.8, 2.8, 0, 0, TAU); ctx.fill();
     ctx.translate(u.x, u.y - 4 + bob);
     ctx.scale(0.86, 0.86);
     // Вихревое кольцо
@@ -20388,8 +20467,6 @@ Object.assign(Renderer.prototype, {
     const sf = u.slowFactor ? u.slowFactor() : 1;
     const spin = time * 0.016 * sf + u.bobPhase;
     ctx.save();
-    ctx.fillStyle = 'rgba(2, 6, 14, 0.22)';
-    ctx.beginPath(); ctx.ellipse(u.x, u.y + 8, 7.8, 2.8, 0, 0, TAU); ctx.fill();
     ctx.translate(u.x, u.y - 4 + bob);
     ctx.scale(0.86, 0.86);
     ctx.strokeStyle = hexToRgba(el.light, 0.22 + 0.16 * Math.sin(time * 0.01 + u.bobPhase));
@@ -20818,13 +20895,13 @@ Object.assign(Renderer.prototype, {
     ctx.scale(side, 1);
     ctx.globalAlpha *= alpha;
     const sh = [4.0, -5.2];
-    const elb = [12.6, -12.4 - flap * 2.4];
-    const wr = [21.6, -9.2 - flap * 3.4];
+    const elb = [12.6, -12.4 - flap * 5.2];
+    const wr = [21.6, -9.2 - flap * 7.4];
     const tips = [
-      [30.6, -16.8 - flap * 4.8],
-      [35.2, -6.2 - flap * 3.0],
-      [31.4, 3.8 - flap * 0.3],
-      [21.2, 9.0 + flap * 0.8]
+      [30.6, -16.8 - flap * 10.2],
+      [35.2, -6.2 - flap * 6.6],
+      [31.4, 3.8 - flap * 1.4],
+      [21.2, 9.0 + flap * 2.8]
     ];
     const scallop = (a, b) => {
       const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
@@ -20895,10 +20972,8 @@ Object.assign(Renderer.prototype, {
     const dir = u.facing || 1;
     const step = moving ? Math.sin(time * 0.01 + u.bobPhase) * 1.3 : 0;
     ctx.save();
-    ctx.fillStyle = 'rgba(2, 6, 14, 0.26)';
-    ctx.beginPath(); ctx.ellipse(u.x, u.y + 14, 12, 4.4, 0, 0, TAU); ctx.fill();
     ctx.translate(u.x, u.y - 8 + bob);
-    ctx.scale(dir, 1);
+    ctx.scale(dir * 0.82, 0.82);
     // Дальнее крыло (за корпусом)
     ctx.save(); ctx.translate(3, 0.5); ctx.scale(0.84, 0.84);
     this.drawGargoyleWing(ctx, -1, flap * 0.85, el, true, 0.8);
@@ -20964,9 +21039,8 @@ Object.assign(Renderer.prototype, {
     const flap = Math.sin(time * 0.011 + u.bobPhase);
     const bob = Math.sin(time * 0.004 + u.bobPhase) * 2;
     ctx.save();
-    ctx.fillStyle = 'rgba(2, 6, 14, 0.26)';
-    ctx.beginPath(); ctx.ellipse(u.x, u.y + 14, 14, 4.8, 0, 0, TAU); ctx.fill();
     ctx.translate(u.x, u.y - 8 + bob);
+    ctx.scale(0.82, 0.82);
     // Крылья за корпусом
     ctx.save();
     this.drawGargoyleWing(ctx, -1, flap, el, false, 1);
@@ -21033,9 +21107,8 @@ Object.assign(Renderer.prototype, {
     const flap = Math.sin(time * 0.011 + u.bobPhase + 0.4);
     const bob = Math.sin(time * 0.004 + u.bobPhase + 0.3) * 2;
     ctx.save();
-    ctx.fillStyle = 'rgba(2, 6, 14, 0.26)';
-    ctx.beginPath(); ctx.ellipse(u.x, u.y + 14, 14, 4.8, 0, 0, TAU); ctx.fill();
     ctx.translate(u.x, u.y - 8 + bob);
+    ctx.scale(0.82, 0.82);
     // Крылья со спины (тыльная сторона перепонок темнее)
     this.drawGargoyleWing(ctx, -1, flap, el, true, 1);
     this.drawGargoyleWing(ctx, 1, flap, el, true, 1);
