@@ -18014,7 +18014,7 @@ Object.assign(Renderer.prototype, {
           let ang = rr() * TAU;
           const maxHalf = 4.0 + rr() * 3.0;
           const segs = 7 + Math.floor(rr() * 5);
-          const pts = [{ x: sx, y: sy }];
+          let pts = [{ x: sx, y: sy }];
           const widths = [];
           const normals = [];
           let px = sx, py = sy, ok = true;
@@ -18030,6 +18030,32 @@ Object.assign(Renderer.prototype, {
             pts.push({ x: px, y: py });
           }
           if (!ok || pts.length < 5) continue;
+          // Узкие хвосты-продолжения разлома: трещина тянется дальше, постепенно сходя на нет.
+          const coreN = pts.length;
+          const tailAngE = Math.atan2(pts[coreN - 1].y - pts[coreN - 2].y, pts[coreN - 1].x - pts[coreN - 2].x);
+          const tailAngS = Math.atan2(pts[0].y - pts[1].y, pts[0].x - pts[1].x);
+          const tailEnd = [];
+          let tcx = pts[coreN - 1].x, tcy = pts[coreN - 1].y, ta = tailAngE;
+          for (let t = 0; t < 3; t++) {
+            ta += (rr() - 0.5) * 0.7;
+            const tl = 7.0 + rr() * 4.5;
+            const nx2 = tcx + Math.cos(ta) * tl, ny2 = tcy + Math.sin(ta) * tl * 0.88;
+            if (!pointClear(nx2, ny2, 2.8)) break;
+            tailEnd.push({ x: nx2, y: ny2 });
+            tcx = nx2; tcy = ny2;
+          }
+          const tailStart = [];
+          tcx = pts[0].x; tcy = pts[0].y; ta = tailAngS;
+          for (let t = 0; t < 3; t++) {
+            ta += (rr() - 0.5) * 0.7;
+            const tl = 7.0 + rr() * 4.5;
+            const nx2 = tcx + Math.cos(ta) * tl, ny2 = tcy + Math.sin(ta) * tl * 0.88;
+            if (!pointClear(nx2, ny2, 2.8)) break;
+            tailStart.push({ x: nx2, y: ny2 });
+            tcx = nx2; tcy = ny2;
+          }
+          if (tailStart.length) pts = [...tailStart.reverse(), ...pts];
+          if (tailEnd.length) pts = [...pts, ...tailEnd];
           // Полуширина русла: узкие концы, неровная расширенная середина
           const pn = pts.length;
           for (let i = 0; i < pn; i++) {
@@ -18096,6 +18122,7 @@ Object.assign(Renderer.prototype, {
       const fseed = f.seed;
       const hh = (a, b) => hash2(fseed + a * 71, b * 37, seed + 3201);
       const maxW = f.maxHalf;
+      const maxHalf = maxW;
       const rimW = 2.2 + hh(1, 1) * 1.1;
       const rockPal = ROCK_PAL[bi] || ROCK_PAL[0];
 
@@ -18163,22 +18190,23 @@ Object.assign(Renderer.prototype, {
       };
       // Основные ответвления вдоль и поперёк разлома
       for (let i = 1; i < pn - 1; i++) {
+        if (widths[i] < maxHalf * 0.3) continue;
         const p = pts[i], n = normals[i];
         const baseA = Math.atan2(n[1], n[0]);
         for (let side = -1; side <= 1; side += 2) {
           if (hh(i * 11 + side * 3, 11) < 0.46) continue;
           const sx = p.x + n[0] * side * (widths[i] + rimW * 0.8);
           const sy = p.y + n[1] * side * (widths[i] + rimW * 0.8);
-          addCrack(sx, sy, baseA + (side > 0 ? 0 : Math.PI) + (hh(i * 13 + side * 5, 13) - 0.5) * 0.9, 8 + hh(i * 17 + side * 7, 17) * 11, 0);
+          addCrack(sx, sy, baseA + (side > 0 ? 0 : Math.PI) + (hh(i * 13 + side * 5, 13) - 0.5) * 0.9, 6 + hh(i * 17 + side * 7, 17) * 8, 0);
         }
       }
       // Продолжения разлома за концы — тонкие длинные трещины
       const e0 = pts[0], e1 = pts[pn - 1];
       let ea = Math.atan2(pts[1].y - e0.y, pts[1].x - e0.x);
-      addCrack(e0.x - Math.cos(ea) * 2, e0.y - Math.sin(ea) * 2, ea + Math.PI, 12 + hh(101, 113) * 10, 0);
+      addCrack(e0.x - Math.cos(ea) * 2, e0.y - Math.sin(ea) * 2, ea + Math.PI, 5 + hh(101, 113) * 6, 0);
       const nA = pn - 2;
       ea = Math.atan2(e1.y - pts[nA].y, e1.x - pts[nA].x);
-      addCrack(e1.x + Math.cos(ea) * 2, e1.y + Math.sin(ea) * 2, ea, 12 + hh(103, 117) * 10, 0);
+      addCrack(e1.x + Math.cos(ea) * 2, e1.y + Math.sin(ea) * 2, ea, 5 + hh(103, 117) * 6, 0);
       const drawCrack = (cr) => {
         ctx.save();
         ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -18358,7 +18386,7 @@ Object.assign(Renderer.prototype, {
       const chunkN = 5 + Math.floor(hh(3, 83) * 4);
       for (let q = 0; q < chunkN; q++) {
         const idx = 2 + Math.floor(hh(q + 13, 89) * Math.max(1, pn - 5));
-        if (idx > pn - 3) continue;
+        if (idx > pn - 3 || widths[idx] < maxHalf * 0.42) continue;
         const side = hh(q + 17, 97) > 0.5 ? 1 : -1;
         const p = pts[idx], n = normals[idx];
         const tangentA = Math.atan2(n[0], -n[1]);
