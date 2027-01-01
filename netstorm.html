@@ -1460,6 +1460,7 @@ button { font-family: inherit; }
             <button class="gfx-toggle" data-gfx="wisps" type="button"><span class="tg-check"></span>Передние облака</button>
             <button class="gfx-toggle" data-gfx="debris" type="button"><span class="tg-check"></span>Фоновые обломки</button>
             <button class="gfx-toggle" data-gfx="bloom" type="button"><span class="tg-check"></span>Свечение и вспышки</button>
+            <button class="gfx-toggle" data-gfx="hwaccel" type="button" title="Рисовать через видеокарту (GPU). Если выключить — отрисовка пойдёт на процессоре: медленнее, но стабильнее на проблемных драйверах"><span class="tg-check"></span>Аппаратное ускорение</button>
             <button class="gfx-toggle" data-gfx="fps" type="button" title="Показывать счётчик кадров в секунду в верхней панели"><span class="tg-check"></span>Счётчик FPS</button>
           </div>
           <div class="sound-row fullscreen-row" style="margin-top:8px">
@@ -10104,15 +10105,14 @@ function makeWispTexture(seed, rgb) {
   return c;
 }
 
-/** На телефонах/планшетах 2D-канвас оставляем аппаратным (GPU) — это заметно быстрее;
- *  на ПК — программный, иначе Edge на части видеокарт теряет GPU-контекст. */
+/** 2D-канвас по умолчанию аппаратный (GPU) — это в разы быстрее программного.
+ *  Программный режим нужен только как аварийный запасной (если GPU-контекст теряется
+ *  повторно, см. обработчик contextlost) или принудительно через ?softcanvas=1. */
 function preferSoftwareCanvas() {
   try {
-    const ua = navigator.userAgent || '';
-    if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return false;
-    if (navigator.maxTouchPoints > 1 && window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return false;
+    if (/[?&]softcanvas=1(&|$)/.test(window.location.search || '')) return true;
   } catch (err) {}
-  return true;
+  return false;
 }
 
 class Renderer {
@@ -10120,14 +10120,15 @@ class Renderer {
     this.game = game;
     this.ui = ui;
     this.canvas = document.getElementById('gameCanvas');
-    // willReadFrequently: канвас рисуется программно (CPU), без GPU-бэкинга. В Edge на некоторых
-    // видеокартах GPU-контекст 2D-канваса периодически теряется — экран на миг белеет и
-    // приходится пересоздавать холст. С программным канвасом таких сбоев нет.
-    this._softCanvas = preferSoftwareCanvas();
-    this.ctx = this.canvas.getContext('2d', { alpha: false, willReadFrequently: this._softCanvas });
+    // 2D-канвас по умолчанию аппаратный (GPU). Программный режим (CPU, willReadFrequently)
+    // включается тумблером «Аппаратное ускорение» в настройках графики, параметром ?softcanvas=1
+    // или автоматически после повторной потери GPU-контекста.
+    const forceSoft = preferSoftwareCanvas();
+    this._softCanvas = forceSoft;
     // Устойчивость к потере GPU-контекста (драйверы/восстановление вкладки): при восстановлении
     // сбрасываем и заново строим все offscreen-кэши (небо, карта, миникарта, обломки, облака).
     this._ctxLost = false;
+    this._ctxLossCount = 0;
     this._attachCanvasEvents(this.canvas);
     // Edge/Chromium может сбросить бэкинг канваса, пока вкладка/окно скрыто (свернули,
     // переключились в другое окно). При возврате сразу пересоздаём холст с готовым кадром,
@@ -10158,9 +10159,13 @@ class Renderer {
     this._lastCamY = null;
     this._lastCamT = 0;
     // Настройки графики (меню паузы): пресет + тумблеры; сохраняются в localStorage.
-    this.gfx = { preset: 'high', motes: true, wisps: true, rays: true, debris: true, bloom: true, debrisK: 1, fps: false, scale: 1, cloudiness: 1 };
+    this.gfx = { preset: 'high', motes: true, wisps: true, rays: true, debris: true, bloom: true, debrisK: 1, fps: false, scale: 1, cloudiness: 1, hwaccel: !forceSoft };
     this._skyBase = null;
     this._loadGfxSettings();
+    // Явный параметр ?softcanvas=1 важнее сохранённой настройки.
+    if (forceSoft) this.gfx.hwaccel = false;
+    this._softCanvas = !this.gfx.hwaccel;
+    this.ctx = this.canvas.getContext('2d', { alpha: false, willReadFrequently: this._softCanvas });
     if (this.game) { this.game.renderer = this; this.game.gfx = this.gfx; }
     // Тема неба/фона генерируется по сиду партии: цвета, планета, сияния, звёзды, облака, обломки.
     this._makeSkyTheme();
@@ -10173,6 +10178,13 @@ class Renderer {
       canvas.addEventListener('contextlost', (e) => {
         try { e.preventDefault(); } catch (er) {}
         this._ctxLost = true;
+        // Если аппаратный контекст теряется повторно (проблемный драйвер/видеокарта),
+        // переключаемся на программный канвас, чтобы игра не осталась без картинки.
+        this._ctxLossCount = (this._ctxLossCount || 0) + 1;
+        if (this._ctxLossCount >= 2) {
+          this._softCanvas = true;
+          if (this.gfx) { this.gfx.hwaccel = false; this._saveGfxSettings(); }
+        }
         // Пересоздаём холст сразу, в том же обработчике: если ждать таймер/кадр,
         // потерянный (серый) холст успевает попасть на экран и видно мигание.
         if (canvas === this.canvas) {
@@ -10209,7 +10221,7 @@ class Renderer {
       // Готовим новый холст и рисуем в него первый кадр, ПОКА он ещё не в DOM:
       // так старый холст остаётся на экране до готовности нового и не мигает пустотой.
       this.canvas = fresh;
-      this.ctx = fresh.getContext('2d', { alpha: false, willReadFrequently: this._softCanvas !== false });
+      this.ctx = fresh.getContext('2d', { alpha: false, willReadFrequently: !!this._softCanvas });
       this._ctxLost = false;
       this._ctxLostAt = 0;
       // Кэши привязаны к старому холсту/контексту — сбрасываем.
@@ -10242,7 +10254,7 @@ class Renderer {
       if (!raw) return;
       const o = JSON.parse(raw);
       if (!o || typeof o !== 'object') return;
-      for (const k of ['motes', 'wisps', 'rays', 'debris', 'bloom', 'fps']) {
+      for (const k of ['motes', 'wisps', 'rays', 'debris', 'bloom', 'fps', 'hwaccel']) {
         if (typeof o[k] === 'boolean') this.gfx[k] = o[k];
       }
       if (typeof o.debrisK === 'number') this.gfx.debrisK = clamp(o.debrisK, 0.3, 1.2);
@@ -10292,9 +10304,29 @@ class Renderer {
   /** Переключение отдельной опции графики (после ручного изменения пресет становится «custom»). */
   setGfxOption(key, value) {
     if (!(key in this.gfx) || key === 'preset' || key === 'debrisK') return;
-    this.gfx[key] = !!value;
+    const v = !!value;
+    if (key === 'hwaccel') {
+      // Смена аппаратного/программного канваса не меняет пресет качества — только режим отрисовки.
+      if (!!this.gfx.hwaccel === v) return;
+      this.gfx.hwaccel = v;
+      this._saveGfxSettings();
+      this._setCanvasAccel(v);
+      return;
+    }
+    this.gfx[key] = v;
     this.gfx.preset = 'custom';
     this._saveGfxSettings();
+  }
+
+  /** Переключает 2D-канвас между аппаратным (GPU) и программным (CPU) режимом.
+   *  Атрибут willReadFrequently задаётся только при создании контекста, поэтому
+   *  холст пересоздаётся (recreateCanvas заново строит кэши и вешает обработчики). */
+  _setCanvasAccel(enabled) {
+    const soft = !enabled;
+    if (this._softCanvas === soft) return;
+    this._softCanvas = soft;
+    this._ctxLossCount = 0;
+    try { this.recreateCanvas(); } catch (err) {}
   }
 
   resize() {
@@ -21231,7 +21263,8 @@ class UI {
         // Пробу GPU делаем только при открытом меню (лениво, один раз), чтобы не трогать GPU при старте игры
         if (!this._gpuInfoText) this._gpuInfoText = describeGpuAcceleration(R);
         const cw = Math.round(R.W * (R.dpr || 1)), ch = Math.round(R.H * (R.dpr || 1));
-        const gpuTxt = this._gpuInfoText.base + ' Холст: ' + cw + '×' + ch + ' px.';
+        const canvasMode = R._softCanvas ? 'Режим холста: программный (CPU).' : 'Режим холста: аппаратный (GPU).';
+        const gpuTxt = this._gpuInfoText.base + ' ' + canvasMode + ' Холст: ' + cw + '×' + ch + ' px.';
         if (this.gpuInfo.textContent !== gpuTxt) this.gpuInfo.textContent = gpuTxt;
         this.gpuInfo.classList.toggle('warn', !!this._gpuInfoText.warn);
       }
