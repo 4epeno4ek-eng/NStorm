@@ -5345,7 +5345,9 @@ class Unit extends Entity {
       else this.updateTransporter(dt);
     }
     else if (this.isAutonomous) this.updateAutonomous(dt);
-    if (!this.isAir && !this.carriedBy && !this.falling) this.updateViewHeading(dt, prevX, prevY);
+    // Наземные юниты и избранные летуны (дирижабль, вертушка, гаргулья) поворачивают корпус по вектору движения.
+    const directionalAir = this.kind === 'airship' || this.kind === 'whirligig' || this.kind === 'gargoyle';
+    if (!this.carriedBy && !this.falling && (!this.isAir || directionalAir)) this.updateViewHeading(dt, prevX, prevY);
     // Пыль из-под ног у движущихся наземных юнитов и лёгкий шлейф у воздушных.
     if (this.alive && this.moving && !this.carriedBy && !this.falling) {
       this.dustTimer = (this.dustTimer === undefined ? 0.08 : this.dustTimer) - dt;
@@ -6124,17 +6126,18 @@ class Unit extends Entity {
       this.moveDirect(dt, best.x, ty, spec.speed * sf);
       return;
     }
-    // Нет целей-пушек — кружим вокруг Шпиля Фантомов.
+    // Нет целей-пушек — плавно кружим вокруг Шпиля Фантомов, без «мёртвой зоны» и рывков.
     this.orbitAngle += dt * 0.55 * sf;
     const bx = base.x + Math.cos(this.orbitAngle) * 1.5 * TILE;
     const by = base.y - 12 + Math.sin(this.orbitAngle) * 1.0 * TILE;
-    const d = Math.hypot(bx - this.x, by - this.y);
-    if (d > 2) {
+    const dx = bx - this.x, dy = by - this.y;
+    const d = Math.hypot(dx, dy);
+    if (d > 0.01) {
       const step = Math.min(d, spec.speed * 0.6 * sf * dt);
-      this.x += ((bx - this.x) / d) * step;
-      this.y += ((by - this.y) / d) * step;
-      this.moving = step > 0.01;
-      this.facing = bx >= this.x ? 1 : -1;
+      this.x += (dx / d) * step;
+      this.y += (dy / d) * step;
+      this.moving = step > 0.0005;
+      if (Math.abs(dx) > 0.15) this.facing = dx > 0 ? 1 : -1;
     }
   }
 
@@ -18591,7 +18594,8 @@ Object.assign(Renderer.prototype, {
       ctx.translate(-u.x, -(u.y - 6));
     }
     const groundTurn = (u.kind === 'golem' || u.kind === 'skater' || u.kind === 'crab' || u.kind === 'bulf' ||
-      u.kind === 'basalt_crawler' || u.kind === 'snow_crawler' || u.kind === 'priest');
+      u.kind === 'basalt_crawler' || u.kind === 'snow_crawler' || u.kind === 'priest' ||
+      u.kind === 'airship' || u.kind === 'whirligig' || u.kind === 'gargoyle');
     const turnAge = time - (u.turnStart === undefined ? -1e9 : u.turnStart);
     const turnDur = u.turnDur || 240;
     if (groundTurn && u.turnFrom && u.turnFrom !== u.viewDir && turnAge >= 0 && turnAge < turnDur) {
@@ -18701,29 +18705,41 @@ Object.assign(Renderer.prototype, {
       this.drawUnitBody(ctx, u, time, zoom);
       ctx.restore();
     };
+    const air = !!u.isAir;
     const quarterTurn = (a, b, e) => {
       // Кадр меняется один раз, в середине перехода; раньше и позже рисуется только одна поза.
-      // Наклон корпуса и лёгкое приседание/подъём создают ощущение шага, но без «призрака» и без схлопывания.
+      // Наклон корпуса и лёгкое приседание/подъём создают ощущение шага/крена, но без «призрака» и без схлопывания.
       const first = e < 0.5;
       const t = first ? e * 2 : (e - 0.5) * 2;
       const se = smooth(t);
       const view = first ? a : b;
-      const rot = (first ? -sign : sign) * 0.11 * se;
-      const tx = (first ? -sign : sign) * 1.6 * se;
+      const rot = (first ? -sign : sign) * (air ? 0.16 : 0.11) * se;
+      const tx = (first ? -sign : sign) * (air ? 1.2 : 1.6) * se;
       const hop = Math.sin(e * Math.PI);
-      const ty = -1.4 * hop;
-      const sx = 1 - 0.045 * hop;
-      const sy = 1 + 0.035 * hop;
-      // Короткая дуга у ног в момент смены кадра.
-      ctx.save();
-      ctx.globalAlpha *= Math.sin(e * Math.PI) * 0.22;
-      ctx.strokeStyle = FACTIONS[u.faction] ? FACTIONS[u.faction].light : '#ffffff';
-      ctx.lineWidth = 1.2; ctx.lineCap = 'round';
-      const gy = u.y + 10;
-      ctx.beginPath();
-      ctx.ellipse(u.x, gy, 16, 5.2, 0, sign > 0 ? -0.2 : Math.PI + 0.2, sign > 0 ? 1.1 : Math.PI - 1.1, sign < 0);
-      ctx.stroke();
-      ctx.restore();
+      const ty = (air ? -2.0 : -1.4) * hop;
+      const sx = 1 - (air ? 0.03 : 0.045) * hop;
+      const sy = 1 + (air ? 0.025 : 0.035) * hop;
+      // Короткая дуга у ног в момент смены кадра (у летунов — лёгкий вихрь-след).
+      if (!air) {
+        ctx.save();
+        ctx.globalAlpha *= hop * 0.22;
+        ctx.strokeStyle = FACTIONS[u.faction] ? FACTIONS[u.faction].light : '#ffffff';
+        ctx.lineWidth = 1.2; ctx.lineCap = 'round';
+        const gy = u.y + 10;
+        ctx.beginPath();
+        ctx.ellipse(u.x, gy, 16, 5.2, 0, sign > 0 ? -0.2 : Math.PI + 0.2, sign > 0 ? 1.1 : Math.PI - 1.1, sign < 0);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.globalAlpha *= hop * 0.25;
+        ctx.strokeStyle = FACTIONS[u.faction] ? FACTIONS[u.faction].light : '#ffffff';
+        ctx.lineWidth = 1.1; ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.ellipse(u.x, u.y - 4, 15, 4.5, 0, sign > 0 ? -0.35 : Math.PI + 0.35, sign > 0 ? 0.7 : Math.PI - 0.7, sign < 0);
+        ctx.stroke();
+        ctx.restore();
+      }
       drawPose(view, rot, tx, ty, sx, sy);
     };
     if (u.turnMid) {
@@ -19860,6 +19876,8 @@ Object.assign(Renderer.prototype, {
   },
 
   drawAirship(ctx, u, time) {
+    if (u.viewDir === 'down') { this.drawAirshipFront(ctx, u, time); return; }
+    if (u.viewDir === 'up') { this.drawAirshipBack(ctx, u, time); return; }
     const col = FACTIONS[u.faction];
     const el = ELEMENTS.wind;
     const moving = u.moving;
@@ -19990,8 +20008,203 @@ Object.assign(Renderer.prototype, {
     if (u.carryingPriest) this.drawCarriedPriest(ctx, u, u.carryingPriest, time, dir, 9);
   },
 
+  drawAirshipFront(ctx, u, time) {
+    const col = FACTIONS[u.faction];
+    const el = ELEMENTS.wind;
+    const moving = u.moving;
+    const bob = Math.sin(time * 0.003 + u.bobPhase) * 1.4;
+    ctx.save();
+    ctx.fillStyle = 'rgba(2, 6, 14, 0.24)';
+    ctx.beginPath(); ctx.ellipse(u.x, u.y + 10, 17, 4.8, 0, 0, TAU); ctx.fill();
+    ctx.translate(u.x, u.y);
+    // Хвостовые плавники, выглядывающие из-за оболочки
+    fillPolygon(ctx, [[-12, -28 + bob], [-22, -32 + bob], [-23, -25 + bob], [-14, -22 + bob]], el.dark, el.light, 0.85);
+    fillPolygon(ctx, [[12, -28 + bob], [22, -32 + bob], [23, -25 + bob], [14, -22 + bob]], el.dark, el.light, 0.85);
+    fillPolygon(ctx, [[-4.5, -37 + bob], [0, -44 + bob], [4.5, -37 + bob]], el.mid, el.light, 0.9);
+    // Оболочка дирижабля анфас
+    const eg = ctx.createRadialGradient(-6, -31 + bob, 2, 0, -25 + bob, 21);
+    eg.addColorStop(0, '#f2fffb'); eg.addColorStop(0.28, el.light); eg.addColorStop(0.58, el.main); eg.addColorStop(0.85, col.mid); eg.addColorStop(1, '#102636');
+    ctx.beginPath(); ctx.ellipse(0, -25 + bob, 16.4, 13.4, 0, 0, TAU);
+    ctx.fillStyle = eg; ctx.fill();
+    ctx.strokeStyle = 'rgba(5, 14, 24, 0.88)'; ctx.lineWidth = 1.3; ctx.stroke();
+    ctx.save();
+    ctx.beginPath(); ctx.ellipse(0, -25 + bob, 16.4, 13.4, 0, 0, TAU); ctx.clip();
+    // Полоса фракции и продольные дуги обшивки
+    ctx.fillStyle = col.main; ctx.globalAlpha = 0.82;
+    ctx.fillRect(-17, -21.5 + bob, 34, 3.6);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = 'rgba(8, 42, 52, 0.32)'; ctx.lineWidth = 0.95;
+    ctx.beginPath();
+    ctx.moveTo(0, -38 + bob); ctx.quadraticCurveTo(-7, -25 + bob, 0, -12 + bob);
+    ctx.moveTo(-8, -36.5 + bob); ctx.quadraticCurveTo(-14.5, -25 + bob, -8.6, -13 + bob);
+    ctx.moveTo(8, -36.5 + bob); ctx.quadraticCurveTo(14.5, -25 + bob, 8.6, -13 + bob);
+    ctx.moveTo(-15.4, -25 + bob); ctx.quadraticCurveTo(0, -22.4 + bob, 15.4, -25 + bob);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.34)';
+    ctx.beginPath(); ctx.ellipse(-5, -32 + bob, 7.5, 2.3, -0.2, 0, TAU); ctx.fill();
+    // Бортовые иллюминаторы у краёв
+    for (const s of [-1, 1]) {
+      const lit = 0.65 + 0.35 * Math.sin(time * 0.004 + s * 1.2 + u.bobPhase);
+      ctx.fillStyle = 'rgba(8, 26, 38, 0.72)';
+      ctx.beginPath(); ctx.ellipse(s * 10.2, -25 + bob, 2.1, 2.8, 0, 0, TAU); ctx.fill();
+      ctx.fillStyle = hexToRgba(el.light, 0.5 + 0.35 * lit);
+      ctx.beginPath(); ctx.ellipse(s * 10.2, -25 + bob, 1.35, 1.85, 0, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+    // Носовой обтекатель с руной-компасом по центру
+    ctx.beginPath(); ctx.arc(0, -25 + bob, 5.2, 0, TAU);
+    ctx.fillStyle = col.dark; ctx.fill();
+    ctx.strokeStyle = col.light; ctx.lineWidth = 0.95; ctx.stroke();
+    drawStarShape(ctx, 0, -25 + bob, 3.3, 1.2, 4, time * 0.0008, col.light, el.light, 0.6);
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, -25 + bob, 1.0, 0, TAU); ctx.fill();
+    // Заклёпки по ободу
+    ctx.fillStyle = 'rgba(235, 255, 250, 0.55)';
+    for (const a of [-2.3, -1.2, 0, 1.2, 2.3]) {
+      ctx.beginPath(); ctx.arc(Math.sin(a) * 12.5, -25 + bob - Math.cos(a) * 10.2, 0.62, 0, TAU); ctx.fill();
+    }
+    // Подвесы гондолы
+    ctx.strokeStyle = 'rgba(8, 26, 36, 0.72)'; ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-9.4, -15 + bob); ctx.lineTo(-7, -10 + bob);
+    ctx.moveTo(9.4, -15 + bob); ctx.lineTo(7, -10 + bob);
+    ctx.moveTo(0, -12 + bob); ctx.lineTo(0, -10 + bob);
+    ctx.stroke();
+    // Гондола анфас
+    const gg = ctx.createLinearGradient(0, -10, 0, -1);
+    gg.addColorStop(0, '#5c829c'); gg.addColorStop(0.5, '#2a465e'); gg.addColorStop(1, '#122335');
+    fillRoundRect(ctx, -8.8, -10.5 + bob * 0.4, 17.6, 9.4, 3.8, gg, 'rgba(4, 9, 18, 0.88)', 1.15);
+    // Лобовые стёкла и фары
+    for (const s of [-1, 1]) {
+      fillRoundRect(ctx, s * 4.5 - 3.1, -8.8 + bob * 0.4, 6.2, 3.5, 1.4, 'rgba(176, 244, 232, 0.72)', 'rgba(6, 20, 28, 0.8)', 0.65);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+      ctx.fillRect(s * 4.5 - 2.1, -8.2 + bob * 0.4, 1.8, 0.8);
+      ctx.fillStyle = col.light;
+      ctx.beginPath(); ctx.arc(s * 5.4, -4.5 + bob * 0.4, 1.3, 0, TAU); ctx.fill();
+    }
+    // Передний бампер и полозья
+    ctx.fillStyle = col.main; ctx.fillRect(-8.8, -3.4 + bob * 0.4, 17.6, 1.7);
+    ctx.strokeStyle = '#1b2e40'; ctx.lineWidth = 1.7; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-7.4, -1.2 + bob * 0.4); ctx.quadraticCurveTo(-7.2, 1.2 + bob * 0.4, -3.4, 0.2 + bob * 0.4);
+    ctx.moveTo(7.4, -1.2 + bob * 0.4); ctx.quadraticCurveTo(7.2, 1.2 + bob * 0.4, 3.4, 0.2 + bob * 0.4);
+    ctx.stroke();
+    // Поручни по бокам гондолы
+    ctx.strokeStyle = 'rgba(216, 238, 250, 0.7)'; ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(-9.8, -8.8 + bob * 0.4); ctx.lineTo(-9.8, -4.4 + bob * 0.4);
+    ctx.moveTo(9.8, -8.8 + bob * 0.4); ctx.lineTo(9.8, -4.4 + bob * 0.4);
+    ctx.stroke();
+    ctx.restore();
+    if (u.carrying) this.drawOrbAt(ctx, u.x, u.y + 2.5, time, u.bobPhase + 1.3, 0.68);
+    if (u.carryingPriest) this.drawCarriedPriest(ctx, u, u.carryingPriest, time, 1, 10);
+  },
+
+  drawAirshipBack(ctx, u, time) {
+    const col = FACTIONS[u.faction];
+    const el = ELEMENTS.wind;
+    const moving = u.moving;
+    const bob = Math.sin(time * 0.003 + u.bobPhase) * 1.4;
+    ctx.save();
+    ctx.fillStyle = 'rgba(2, 6, 14, 0.24)';
+    ctx.beginPath(); ctx.ellipse(u.x, u.y + 10, 17, 4.8, 0, 0, TAU); ctx.fill();
+    ctx.translate(u.x, u.y);
+    // Хвостовое оперение: боковые и верхний плавники
+    fillPolygon(ctx, [[-12, -28 + bob], [-23, -34 + bob], [-24, -24 + bob], [-14, -21 + bob]], el.mid, el.light, 0.95);
+    fillPolygon(ctx, [[12, -28 + bob], [23, -34 + bob], [24, -24 + bob], [14, -21 + bob]], el.mid, el.light, 0.95);
+    fillPolygon(ctx, [[-4.5, -36 + bob], [0, -45 + bob], [4.5, -36 + bob]], el.dark, el.light, 0.9);
+    // Оболочка сзади
+    const eg = ctx.createRadialGradient(-5, -31 + bob, 2, 0, -25 + bob, 21);
+    eg.addColorStop(0, '#d8fbf3'); eg.addColorStop(0.3, el.main); eg.addColorStop(0.68, col.mid); eg.addColorStop(1, '#0e2233');
+    ctx.beginPath(); ctx.ellipse(0, -25 + bob, 16.4, 13.4, 0, 0, TAU);
+    ctx.fillStyle = eg; ctx.fill();
+    ctx.strokeStyle = 'rgba(5, 14, 24, 0.9)'; ctx.lineWidth = 1.3; ctx.stroke();
+    ctx.save();
+    ctx.beginPath(); ctx.ellipse(0, -25 + bob, 16.4, 13.4, 0, 0, TAU); ctx.clip();
+    ctx.fillStyle = col.main; ctx.globalAlpha = 0.82;
+    ctx.fillRect(-17, -21.5 + bob, 34, 3.6);
+    ctx.globalAlpha = 1;
+    // Радиальные швы кормовой части и вентиляционная решётка
+    ctx.strokeStyle = 'rgba(8, 32, 44, 0.42)'; ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = i * TAU / 8 + 0.25;
+      ctx.moveTo(Math.cos(a) * 3.5, -25 + bob + Math.sin(a) * 3.0);
+      ctx.lineTo(Math.cos(a) * 17, -25 + bob + Math.sin(a) * 14);
+    }
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.beginPath(); ctx.ellipse(-5, -32 + bob, 7, 2.1, -0.2, 0, TAU); ctx.fill();
+    ctx.restore();
+    // Кормовой блок с соплом и решёткой
+    ctx.beginPath(); ctx.arc(0, -25 + bob, 6.4, 0, TAU);
+    ctx.fillStyle = '#203a4e'; ctx.fill();
+    ctx.strokeStyle = el.light; ctx.lineWidth = 1.1; ctx.stroke();
+    ctx.fillStyle = 'rgba(8, 20, 30, 0.85)';
+    for (const gy of [-27.6, -25.2, -22.8]) {
+      fillRoundRect(ctx, -4.2, gy + bob, 8.4, 1.4, 0.7, 'rgba(7, 18, 28, 0.82)', null);
+    }
+    ctx.fillStyle = col.light; ctx.beginPath(); ctx.arc(0, -25 + bob, 1.3, 0, TAU); ctx.fill();
+    // Подвесы гондолы
+    ctx.strokeStyle = 'rgba(8, 26, 36, 0.72)'; ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-9.4, -15 + bob); ctx.lineTo(-7, -10 + bob);
+    ctx.moveTo(9.4, -15 + bob); ctx.lineTo(7, -10 + bob);
+    ctx.stroke();
+    // Гондола сзади: корма, выхлопы и кормовой винт
+    const gg = ctx.createLinearGradient(0, -10, 0, -1);
+    gg.addColorStop(0, '#476a84'); gg.addColorStop(0.5, '#21394f'); gg.addColorStop(1, '#0f1e2e');
+    fillRoundRect(ctx, -8.8, -10.5 + bob * 0.4, 17.6, 9.4, 3.8, gg, 'rgba(4, 9, 18, 0.88)', 1.15);
+    for (const s of [-1, 1]) {
+      fillRoundRect(ctx, s * 4.6 - 2.7, -8.4 + bob * 0.4, 5.4, 2.2, 1.0, 'rgba(8, 20, 30, 0.72)', null);
+      fillRoundRect(ctx, s * 4.6 - 2.7, -5.2 + bob * 0.4, 5.4, 2.2, 1.0, 'rgba(8, 20, 30, 0.72)', null);
+      ctx.fillStyle = col.light; ctx.beginPath(); ctx.arc(s * 5.9, -3.7 + bob * 0.4, 1.3, 0, TAU); ctx.fill();
+    }
+    ctx.fillStyle = col.main; ctx.fillRect(-8.8, -3.4 + bob * 0.4, 17.6, 1.7);
+    ctx.strokeStyle = '#1b2e40'; ctx.lineWidth = 1.7; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-7.4, -1.2 + bob * 0.4); ctx.quadraticCurveTo(-7.2, 1.2 + bob * 0.4, -3.4, 0.2 + bob * 0.4);
+    ctx.moveTo(7.4, -1.2 + bob * 0.4); ctx.quadraticCurveTo(7.2, 1.2 + bob * 0.4, 3.4, 0.2 + bob * 0.4);
+    ctx.stroke();
+    // Кормовой винт (виден сзади)
+    const pa = time * 0.024 + u.bobPhase;
+    ctx.save();
+    ctx.translate(0, -4.2 + bob * 0.3);
+    ctx.strokeStyle = 'rgba(170, 206, 226, 0.6)'; ctx.lineWidth = 1.0;
+    ctx.beginPath(); ctx.ellipse(0, 0, 10.4, 8.4, 0, 0, TAU); ctx.stroke();
+    for (let i = 0; i < 3; i++) {
+      ctx.save(); ctx.rotate(pa + i * TAU / 3);
+      ctx.strokeStyle = 'rgba(220, 255, 246, 0.78)'; ctx.lineWidth = 2.0; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -8.6); ctx.stroke();
+      ctx.fillStyle = hexToRgba(el.light, 0.75);
+      ctx.beginPath(); ctx.ellipse(0, -8.2, 1.8, 3.2, 0, 0, TAU); ctx.fill();
+      ctx.restore();
+    }
+    ctx.fillStyle = col.light; ctx.beginPath(); ctx.arc(0, 0, 2.4, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#20384c'; ctx.lineWidth = 0.75; ctx.stroke();
+    ctx.restore();
+    // Кормовой маячок на верхнем плавнике
+    const tsPulse = 0.55 + 0.45 * Math.sin(time * 0.006 + u.bobPhase);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.35 + 0.3 * tsPulse;
+    ctx.drawImage(hexGlowSprite(col.light), -6.5, -49 + bob, 13, 13);
+    ctx.restore();
+    ctx.fillStyle = col.light; ctx.beginPath(); ctx.arc(0, -43.4 + bob, 1.35, 0, TAU); ctx.fill();
+    if (moving) {
+      ctx.strokeStyle = 'rgba(220, 255, 246, 0.35)'; ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(-9, 2 + bob); ctx.lineTo(-14, 4 + bob);
+      ctx.moveTo(9, 2 + bob); ctx.lineTo(14, 4 + bob);
+      ctx.stroke();
+    }
+    ctx.restore();
+    if (u.carrying) this.drawOrbAt(ctx, u.x, u.y + 2.5, time, u.bobPhase + 1.3, 0.68);
+    if (u.carryingPriest) this.drawCarriedPriest(ctx, u, u.carryingPriest, time, 1, 10);
+  },
+
   /* ============================ АВТОНОМНЫЕ ЛЕТУНЫ ============================ */
   drawWhirligig(ctx, u, time) {
+    if (u.viewDir === 'down') { this.drawWhirligigFront(ctx, u, time); return; }
+    if (u.viewDir === 'up') { this.drawWhirligigBack(ctx, u, time); return; }
     const col = FACTIONS[u.faction];
     const el = ELEMENTS.sun;
     const bob = Math.sin(time * 0.005 + u.bobPhase) * 1.6;
@@ -20001,9 +20214,9 @@ Object.assign(Renderer.prototype, {
 
     ctx.save();
     ctx.fillStyle = 'rgba(2, 6, 14, 0.22)';
-    ctx.beginPath(); ctx.ellipse(u.x, u.y + 8, 9, 3.2, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(u.x, u.y + 8, 7.8, 2.8, 0, 0, TAU); ctx.fill();
     ctx.translate(u.x, u.y - 4 + bob);
-    ctx.scale(dir, 1);
+    ctx.scale(dir * 0.86, 0.86);
     // Вихревое кольцо вокруг винта
     ctx.strokeStyle = hexToRgba(el.light, 0.22 + 0.16 * Math.sin(time * 0.01 + u.bobPhase));
     ctx.lineWidth = 1;
@@ -20065,6 +20278,137 @@ Object.assign(Renderer.prototype, {
     ctx.fillStyle = 'rgba(255, 250, 230, 0.65)';
     ctx.beginPath(); ctx.arc(0, -2, 0.75, 0, TAU); ctx.fill();
     fillPolygon(ctx, [[-1.4, -4.2], [0, -7.2], [1.4, -4.2]], el.light, el.color, 0.65);
+    ctx.restore();
+  },
+
+  drawWhirligigFront(ctx, u, time) {
+    const col = FACTIONS[u.faction];
+    const el = ELEMENTS.sun;
+    const bob = Math.sin(time * 0.005 + u.bobPhase) * 1.6;
+    const sf = u.slowFactor ? u.slowFactor() : 1;
+    const spin = time * 0.016 * sf + u.bobPhase;
+    ctx.save();
+    ctx.fillStyle = 'rgba(2, 6, 14, 0.22)';
+    ctx.beginPath(); ctx.ellipse(u.x, u.y + 8, 7.8, 2.8, 0, 0, TAU); ctx.fill();
+    ctx.translate(u.x, u.y - 4 + bob);
+    ctx.scale(0.86, 0.86);
+    // Вихревое кольцо
+    ctx.strokeStyle = hexToRgba(el.light, 0.22 + 0.16 * Math.sin(time * 0.01 + u.bobPhase));
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.ellipse(0, -2, 16.4, 6.8, 0, 0, TAU); ctx.stroke();
+    // Винт (быстрое вращение)
+    for (let pass = 0; pass < 2; pass++) {
+      ctx.save();
+      ctx.translate(0, -2);
+      ctx.rotate(spin + pass * 0.55);
+      ctx.globalAlpha = pass === 0 ? 0.55 : 0.28;
+      for (let i = 0; i < 4; i++) {
+        ctx.rotate(Math.PI / 2);
+        ctx.strokeStyle = el.light; ctx.lineWidth = 2.0; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -10.2); ctx.stroke();
+        ctx.fillStyle = el.color;
+        ctx.beginPath(); ctx.ellipse(0, -9.4, 1.9, 3.3, 0, 0, TAU); ctx.fill();
+      }
+      ctx.restore();
+    }
+    // Боковые стабилизаторы (симметрично спереди)
+    fillPolygon(ctx, [[-5.6, 0.2], [-11.6, -1.6], [-10.2, 2.8]], el.mid, el.light, 0.8);
+    fillPolygon(ctx, [[5.6, 0.2], [11.6, -1.6], [10.2, 2.8]], el.mid, el.light, 0.8);
+    // Корпус-капсула анфас
+    const bg = ctx.createLinearGradient(0, -5, 0, 8);
+    bg.addColorStop(0, el.light); bg.addColorStop(0.5, el.mid); bg.addColorStop(1, '#4d3410');
+    ctx.beginPath(); ctx.ellipse(0, 2, 7.8, 6.4, 0, 0, TAU);
+    ctx.fillStyle = bg; ctx.fill();
+    ctx.strokeStyle = 'rgba(4, 8, 18, 0.88)'; ctx.lineWidth = 1.2; ctx.stroke();
+    // Широкий визор с двумя огнями по бокам
+    fillRoundRect(ctx, -5.2, -1.2, 10.4, 2.9, 1.3, 'rgba(12, 22, 34, 0.78)', null);
+    for (const s of [-1, 1]) {
+      ctx.fillStyle = el.light; ctx.beginPath(); ctx.arc(s * 3.0, 0.3, 1.05, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(s * 2.9, 0.0, 0.38, 0, TAU); ctx.fill();
+      // Передние фары-глазки
+      ctx.fillStyle = col.light; ctx.beginPath(); ctx.arc(s * 4.6, 4.2, 1.35, 0, TAU); ctx.fill();
+      ctx.strokeStyle = col.dark; ctx.lineWidth = 0.5; ctx.stroke();
+    }
+    // Решётка-приёмник и нижняя полоса
+    fillRoundRect(ctx, -2.6, 4.2, 5.2, 2.2, 1.0, 'rgba(40, 28, 12, 0.65)', null);
+    ctx.fillStyle = 'rgba(255, 246, 214, 0.5)';
+    for (const rx of [-1.2, 0.2, 1.6]) { ctx.fillRect(rx, 4.7, 0.6, 1.2); }
+    ctx.strokeStyle = hexToRgba(el.light, 0.55 + 0.25 * Math.sin(time * 0.008 + u.bobPhase)); ctx.lineWidth = 0.8;
+    ctx.beginPath(); ctx.moveTo(-4.4, 6.6); ctx.quadraticCurveTo(0, 8.0, 4.4, 6.6); ctx.stroke();
+    // Заклёпки, антенна и ось винта
+    ctx.fillStyle = 'rgba(255, 246, 214, 0.62)';
+    for (const [rx, ry] of [[-5.8, 2.4], [-4.6, 5.4], [4.6, 5.4], [5.8, 2.4]]) { ctx.beginPath(); ctx.arc(rx, ry, 0.55, 0, TAU); ctx.fill(); }
+    ctx.strokeStyle = '#e5d39c'; ctx.lineWidth = 0.85; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-2.2, -4.4); ctx.quadraticCurveTo(-3.4, -8.0, -1.0, -9.6); ctx.stroke();
+    ctx.fillStyle = col.light; ctx.beginPath(); ctx.arc(-0.9, -9.7, 0.85, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#f3dc9c'; ctx.beginPath(); ctx.arc(0, -2, 2.1, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#6d5020'; ctx.lineWidth = 0.7; ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 250, 230, 0.65)'; ctx.beginPath(); ctx.arc(0, -2, 0.75, 0, TAU); ctx.fill();
+    ctx.restore();
+  },
+
+  drawWhirligigBack(ctx, u, time) {
+    const col = FACTIONS[u.faction];
+    const el = ELEMENTS.sun;
+    const bob = Math.sin(time * 0.005 + u.bobPhase) * 1.6;
+    const sf = u.slowFactor ? u.slowFactor() : 1;
+    const spin = time * 0.016 * sf + u.bobPhase;
+    ctx.save();
+    ctx.fillStyle = 'rgba(2, 6, 14, 0.22)';
+    ctx.beginPath(); ctx.ellipse(u.x, u.y + 8, 7.8, 2.8, 0, 0, TAU); ctx.fill();
+    ctx.translate(u.x, u.y - 4 + bob);
+    ctx.scale(0.86, 0.86);
+    ctx.strokeStyle = hexToRgba(el.light, 0.22 + 0.16 * Math.sin(time * 0.01 + u.bobPhase));
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.ellipse(0, -2, 16.4, 6.8, 0, 0, TAU); ctx.stroke();
+    for (let pass = 0; pass < 2; pass++) {
+      ctx.save();
+      ctx.translate(0, -2);
+      ctx.rotate(spin + pass * 0.55);
+      ctx.globalAlpha = pass === 0 ? 0.55 : 0.28;
+      for (let i = 0; i < 4; i++) {
+        ctx.rotate(Math.PI / 2);
+        ctx.strokeStyle = el.light; ctx.lineWidth = 2.0; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -10.2); ctx.stroke();
+        ctx.fillStyle = el.color;
+        ctx.beginPath(); ctx.ellipse(0, -9.4, 1.9, 3.3, 0, 0, TAU); ctx.fill();
+      }
+      ctx.restore();
+    }
+    fillPolygon(ctx, [[-5.6, 0.2], [-11.6, -1.6], [-10.2, 2.8]], el.dark, col.main, 0.8);
+    fillPolygon(ctx, [[5.6, 0.2], [11.6, -1.6], [10.2, 2.8]], el.dark, col.main, 0.8);
+    // Корпус со спины
+    const bg = ctx.createLinearGradient(0, -5, 0, 8);
+    bg.addColorStop(0, el.main); bg.addColorStop(0.55, el.mid); bg.addColorStop(1, '#3a270c');
+    ctx.beginPath(); ctx.ellipse(0, 2, 7.8, 6.4, 0, 0, TAU);
+    ctx.fillStyle = bg; ctx.fill();
+    ctx.strokeStyle = 'rgba(4, 8, 18, 0.88)'; ctx.lineWidth = 1.2; ctx.stroke();
+    // Кормовой выхлоп и панель
+    ctx.fillStyle = '#2b1d0d'; ctx.beginPath(); ctx.arc(0, 3.0, 3.1, 0, TAU); ctx.fill();
+    ctx.strokeStyle = el.light; ctx.lineWidth = 0.85; ctx.stroke();
+    const exhaust = 0.55 + 0.4 * Math.sin(time * 0.012 + u.bobPhase);
+    ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = 0.35 * exhaust;
+    ctx.drawImage(hexGlowSprite(el.light), -6, -0.5, 12, 9); ctx.restore();
+    ctx.fillStyle = hexToRgba(el.light, 0.45 + 0.3 * exhaust);
+    ctx.beginPath(); ctx.ellipse(0, 3.0, 1.6, 1.1, 0, 0, TAU); ctx.fill();
+    // Задняя решётка, руна и лючок
+    ctx.strokeStyle = 'rgba(40, 28, 12, 0.75)'; ctx.lineWidth = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(-4.8, 0.6); ctx.lineTo(-2.8, 0.6);
+    ctx.moveTo(2.8, 0.6); ctx.lineTo(4.8, 0.6);
+    ctx.stroke();
+    drawStarShape(ctx, 0, -1.0, 1.6, 0.62, 4, 0, col.light, col.dark, 0.5);
+    // Задний стабилизатор-плавник сверху
+    fillPolygon(ctx, [[-1.4, -4.2], [0, -8.2], [1.4, -4.2]], el.mid, el.light, 0.7);
+    // Заклёпки и антенна
+    ctx.fillStyle = 'rgba(255, 246, 214, 0.55)';
+    for (const [rx, ry] of [[-5.6, 3.0], [-4.4, 5.8], [4.4, 5.8], [5.6, 3.0]]) { ctx.beginPath(); ctx.arc(rx, ry, 0.55, 0, TAU); ctx.fill(); }
+    ctx.strokeStyle = '#e5d39c'; ctx.lineWidth = 0.85; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(2.2, -4.2); ctx.quadraticCurveTo(3.6, -7.8, 1.4, -9.4); ctx.stroke();
+    ctx.fillStyle = col.light; ctx.beginPath(); ctx.arc(1.3, -9.5, 0.85, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#f3dc9c'; ctx.beginPath(); ctx.arc(0, -2, 2.1, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#6d5020'; ctx.lineWidth = 0.7; ctx.stroke();
+    ctx.fillStyle = 'rgba(255, 250, 230, 0.65)'; ctx.beginPath(); ctx.arc(0, -2, 0.75, 0, TAU); ctx.fill();
     ctx.restore();
   },
 
@@ -20171,6 +20515,38 @@ Object.assign(Renderer.prototype, {
 
   /* ============================ ВЫСШИЙ ЖРЕЦ ============================ */
   /* ============================ ЮНИТЫ НОВЫХ СТИХИЙ ============================ */
+  /** Каменная рука базальтового краулера в локальных координатах (для обычной ходьбы/покоя). */
+  drawBasaltCrawlerArm(ctx, sx, sy, ex, ey, wx, wy, wide, el, alpha = 1) {
+    ctx.save();
+    ctx.globalAlpha *= alpha;
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.strokeStyle = 'rgba(6, 4, 2, 0.92)'; ctx.lineWidth = wide + 2.4;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(ex, ey, wx, wy); ctx.stroke();
+    ctx.strokeStyle = '#5e4430'; ctx.lineWidth = wide;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(ex, ey, wx, wy); ctx.stroke();
+    ctx.strokeStyle = '#7a583d'; ctx.lineWidth = Math.max(1, wide - 1.8);
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(ex, ey, wx, wy); ctx.stroke();
+    ctx.strokeStyle = 'rgba(232, 182, 124, 0.7)'; ctx.lineWidth = Math.max(0.8, wide * 0.24);
+    ctx.beginPath(); ctx.moveTo(sx, sy - 0.7); ctx.quadraticCurveTo(ex, ey - 0.9, wx, wy - 0.7); ctx.stroke();
+    // Тлеющая магматическая жилка и светящийся сустав локтя
+    ctx.strokeStyle = hexToRgba(el.color, 0.9); ctx.lineWidth = 1.05;
+    ctx.beginPath(); ctx.moveTo(sx + (ex - sx) * 0.15, sy + (ey - sy) * 0.15); ctx.lineTo(sx + (ex - sx) * 0.7, sy + (ey - sy) * 0.7); ctx.stroke();
+    ctx.fillStyle = hexToRgba(el.color, 0.8);
+    ctx.beginPath(); ctx.arc(ex, ey, 1.05, 0, TAU); ctx.fill();
+    // Кисть-клешня с тремя крупными бежевыми когтями
+    const ang = Math.atan2(wy - ey, wx - ex);
+    for (const k of [-0.62, 0, 0.62]) {
+      ctx.save(); ctx.translate(wx, wy); ctx.rotate(ang + k);
+      fillPolygon(ctx, [[0, -1.55], [6.4, 0], [0, 1.55]], '#f0d0a2', 'rgba(6, 4, 2, 0.8)', 0.65);
+      ctx.restore();
+    }
+    ctx.fillStyle = '#6a4c34'; ctx.strokeStyle = 'rgba(6, 4, 2, 0.9)'; ctx.lineWidth = 0.85;
+    ctx.beginPath(); ctx.arc(wx, wy, wide * 0.66, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(240, 214, 176, 0.55)';
+    ctx.beginPath(); ctx.arc(wx - 0.8, wy - 0.8, wide * 0.24, 0, TAU); ctx.fill();
+    ctx.restore();
+  },
+
   drawBasaltCrawler(ctx, u, time) {
     if (u.viewDir === 'down') { this.drawBasaltCrawlerFront(ctx, u, time); return; }
     if (u.viewDir === 'up') { this.drawBasaltCrawlerBack(ctx, u, time); return; }
@@ -20219,6 +20595,12 @@ Object.assign(Renderer.prototype, {
     // Каменные наросты-пластины на панцире
     fillPolygon(ctx, [[-16, 0 + bob], [-12, -7 + bob], [-8, -2 + bob], [-10, 4 + bob]], '#594a3e', 'rgba(4, 3, 2, 0.6)', 0.7);
     fillPolygon(ctx, [[10, -5 + bob], [15, -2 + bob], [13, 4 + bob], [9, 1 + bob]], '#4c3d32', 'rgba(4, 3, 2, 0.6)', 0.7);
+    // Каменные руки: видны в покое и в движении, при переноске поднимаются отдельно
+    if (!u.carrying && !u.carryingPriest) {
+      const swing = moving ? Math.sin(time * 0.014 + u.bobPhase) * 1.8 : Math.sin(time * 0.003 + u.bobPhase) * 0.7;
+      this.drawBasaltCrawlerArm(ctx, 1.0, -1.8 + bob, 6.8 + swing * 0.4, 2.6 + bob, 10.0 + swing, 6.0 + bob, 3.0, el, 0.94);
+      this.drawBasaltCrawlerArm(ctx, 3.8, -2.8 + bob, 10.8 - swing * 0.4, -0.8 + bob, 15.0 - swing, 3.2 + bob, 3.9, el);
+    }
     // Взлетающие угольки над кристаллами
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -20396,81 +20778,280 @@ Object.assign(Renderer.prototype, {
     if (u.carryingPriest) this.drawCarriedPriest(ctx, u, u.carryingPriest, time, dir, -28);
   },
 
-  drawGargoyle(ctx, u, time) {
-    const el = ELEMENTS.earth, col = FACTIONS[u.faction];
-    const flap = Math.sin(time * 0.012 + u.bobPhase);
-    const bob = Math.sin(time * 0.004 + u.bobPhase) * 2;
-    const dir = u.facing || 1;
+  /** Перепончатое крыло гаргульи: костяные лучи-пальцы, перепонки со складками и когти. */
+  drawGargoyleWing(ctx, side, flap, el, back = false, alpha = 1) {
     ctx.save();
-    ctx.fillStyle = 'rgba(2, 6, 14, 0.26)';
-    ctx.beginPath(); ctx.ellipse(u.x, u.y + 14, 13, 4.5, 0, 0, TAU); ctx.fill();
-    ctx.translate(u.x, u.y - 8 + bob);
-    ctx.scale(dir, 1);
-    // Каменный хвост со шпилем
-    ctx.strokeStyle = '#4b4037'; ctx.lineWidth = 3.4; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(-2, 11); ctx.quadraticCurveTo(-13, 15, -10, 8 + Math.sin(time * 0.005 + u.bobPhase) * 1.5); ctx.stroke();
-    fillPolygon(ctx, [[-11.5, 9.5], [-16, 7.2], [-10.8, 6]], '#5b4d41', el.light, 0.7);
-    // Крылья с костяными лучами и когтями
-    for (const side of [-1, 1]) {
-      const spread = 20 + flap * 5;
-      const wg = ctx.createLinearGradient(0, -6, side * spread, 8);
-      wg.addColorStop(0, '#5c5248'); wg.addColorStop(0.6, '#332c26'); wg.addColorStop(1, '#16120f');
-      fillPolygon(ctx, [[0, -7], [side * spread, -13 - flap * 4], [side * (spread - 4), 2], [side * 10, 8], [side * 3, 2]], wg, 'rgba(8, 5, 3, 0.85)', 1.1);
-      ctx.strokeStyle = hexToRgba(el.color, 0.4); ctx.lineWidth = 1.1;
-      ctx.beginPath(); ctx.moveTo(side * 4, -4); ctx.lineTo(side * (spread - 6), -9 - flap * 3); ctx.stroke();
-      ctx.strokeStyle = 'rgba(20, 16, 13, 0.55)'; ctx.lineWidth = 0.8;
-      ctx.beginPath();
-      ctx.moveTo(side * 4, -4); ctx.lineTo(side * (spread * 0.58), 1 + side * 1.5);
-      ctx.moveTo(side * 5, -1); ctx.lineTo(side * (spread * 0.45), 5);
-      ctx.stroke();
-      fillPolygon(ctx, [[side * spread, -13 - flap * 4], [side * (spread + 4.5), -10.5 - flap * 4], [side * (spread - 1.5), -9 - flap * 3.6]], '#d6c5ad', el.light, 0.55);
-    }
-    // Тело
-    const bg = ctx.createLinearGradient(0, -10, 0, 13);
-    bg.addColorStop(0, '#8c7a68'); bg.addColorStop(0.5, '#4e4137'); bg.addColorStop(1, '#1c1612');
-    ctx.beginPath(); ctx.ellipse(0, 2, 8.5, 11, 0, 0, TAU);
-    ctx.fillStyle = bg; ctx.fill();
-    ctx.strokeStyle = 'rgba(8, 5, 3, 0.9)'; ctx.lineWidth = 1.2; ctx.stroke();
-    // Каменные пластины груди, когтистые лапы и руна на поясе
-    fillPolygon(ctx, [[-6.5, 3], [0, 0.4], [6.5, 3], [5, 9], [0, 11], [-5, 9]], '#5d5044', 'rgba(8, 5, 3, 0.75)', 0.8);
-    ctx.strokeStyle = hexToRgba(el.color, 0.7); ctx.lineWidth = 1;
-    drawStarShape(ctx, 0, 5, 2.6, 1, 4, 0, el.light, null);
-    for (const lx of [-4.6, 4.6]) {
-      fillRoundRect(ctx, lx - 1.6, 10, 3.2, 4.2, 1.2, '#4a3e35', 'rgba(8, 5, 3, 0.8)', 0.65);
-      ctx.fillStyle = '#d9c7a8';
-      for (const dx of [-1.1, 0.5]) fillPolygon(ctx, [[lx + dx, 14], [lx + dx + 0.8, 16.2], [lx + dx + 1.4, 14]], '#d9c7a8', null);
-    }
-    // Морда, уши, клыки и рога с кольцами
-    fillPolygon(ctx, [[-8.4, -8.5], [-12.4, -11 + Math.sin(time * 0.004 + u.bobPhase) * 0.8], [-8.2, -5.6]], '#6b5a4b', 'rgba(8, 5, 3, 0.8)', 0.7);
-    fillPolygon(ctx, [[8.4, -8.5], [12.4, -11 - Math.sin(time * 0.004 + u.bobPhase) * 0.8], [8.2, -5.6]], '#6b5a4b', 'rgba(8, 5, 3, 0.8)', 0.7);
-    fillRoundRect(ctx, -5, -12, 11, 9, 4, '#6b5a4b', 'rgba(8, 5, 3, 0.88)', 1.05);
-    fillPolygon(ctx, [[-5, -11], [-9, -19], [-2, -13]], el.light, el.color, 0.8);
-    fillPolygon(ctx, [[5, -11], [9, -19], [2, -13]], el.light, el.color, 0.8);
-    ctx.strokeStyle = '#8d816f'; ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.arc(-6.6, -15.4, 1.3, 0, TAU); ctx.arc(6.6, -15.4, 1.3, 0, TAU); ctx.stroke();
-    ctx.fillStyle = '#ffd166';
-    ctx.beginPath(); ctx.arc(-2.2, -8.5, 1.3, 0, TAU); ctx.fill();
-    ctx.beginPath(); ctx.arc(2.6, -8.5, 1.3, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#fff6c8';
-    ctx.beginPath(); ctx.arc(-2.5, -8.9, 0.42, 0, TAU); ctx.fill();
-    ctx.beginPath(); ctx.arc(2.3, -8.9, 0.42, 0, TAU); ctx.fill();
-    ctx.fillStyle = '#e6d6bd';
-    fillPolygon(ctx, [[-2.4, -5.2], [-1.3, -2.4], [-0.4, -5.2]], '#e6d6bd', null);
-    fillPolygon(ctx, [[1.2, -5.2], [2.1, -2.6], [3, -5.2]], '#e6d6bd', null);
-    ctx.fillStyle = col.main; ctx.fillRect(-8, 8, 16, 1.7);
-    // Каменные прожилки и трещины на корпусе
-    ctx.strokeStyle = hexToRgba(el.color, 0.35 + 0.2 * Math.sin(time * 0.005 + u.bobPhase));
-    ctx.lineWidth = 0.8; ctx.lineCap = 'round';
+    ctx.scale(side, 1);
+    ctx.globalAlpha *= alpha;
+    const sh = [4.0, -5.2];
+    const elb = [12.6, -12.4 - flap * 2.4];
+    const wr = [21.6, -9.2 - flap * 3.4];
+    const tips = [
+      [30.6, -16.8 - flap * 4.8],
+      [35.2, -6.2 - flap * 3.0],
+      [31.4, 3.8 - flap * 0.3],
+      [21.2, 9.0 + flap * 0.8]
+    ];
+    const scallop = (a, b) => {
+      const mx = (a[0] + b[0]) / 2, my = (a[1] + b[1]) / 2;
+      return [mx + (wr[0] - mx) * 0.34, my + (wr[1] - my) * 0.34];
+    };
+    // Перепонка крыла: дугообразные вырезы между концами «пальцев»
     ctx.beginPath();
-    ctx.moveTo(-3.5, -2); ctx.lineTo(-1.2, 3.5); ctx.lineTo(-4.2, 8);
-    ctx.moveTo(2.2, 5.5); ctx.lineTo(4.4, 9.5);
-    ctx.stroke();
-    // Заклёпки-камни на плечах
-    ctx.fillStyle = 'rgba(205, 185, 160, 0.45)';
-    for (const [rx, ry] of [[-5.5, 3], [5.5, 2], [0, 10]]) { ctx.beginPath(); ctx.arc(rx, ry, 0.8, 0, TAU); ctx.fill(); }
+    ctx.moveTo(sh[0], sh[1]);
+    ctx.lineTo(elb[0], elb[1]);
+    ctx.lineTo(wr[0], wr[1]);
+    ctx.lineTo(tips[0][0], tips[0][1]);
+    for (let i = 0; i < tips.length - 1; i++) {
+      const c = scallop(tips[i], tips[i + 1]);
+      ctx.quadraticCurveTo(c[0], c[1], tips[i + 1][0], tips[i + 1][1]);
+    }
+    ctx.quadraticCurveTo(12, 8.5, sh[0], sh[1] + 9.5);
+    ctx.closePath();
+    const wg = ctx.createLinearGradient(sh[0], -8, 31, 4);
+    if (back) {
+      wg.addColorStop(0, '#3b322c'); wg.addColorStop(0.55, '#28211c'); wg.addColorStop(1, '#120e0b');
+    } else {
+      wg.addColorStop(0, '#6a5949'); wg.addColorStop(0.5, '#3f342b'); wg.addColorStop(1, '#1a1410');
+    }
+    ctx.fillStyle = wg; ctx.fill();
+    ctx.strokeStyle = 'rgba(8, 5, 3, 0.9)'; ctx.lineWidth = 1.15; ctx.stroke();
+    // Световые пятна на перепонках между лучами (объём, а не плоский лист)
+    for (let i = 0; i < tips.length - 1; i++) {
+      const a = tips[i], b = tips[i + 1], c = scallop(a, b);
+      ctx.beginPath();
+      ctx.moveTo(wr[0], wr[1]); ctx.lineTo(a[0], a[1]);
+      ctx.quadraticCurveTo(c[0], c[1], b[0], b[1]);
+      ctx.closePath();
+      ctx.fillStyle = back ? 'rgba(120, 100, 84, 0.10)' : 'rgba(210, 180, 140, 0.10)';
+      ctx.fill();
+      ctx.strokeStyle = back ? 'rgba(8, 6, 4, 0.5)' : 'rgba(12, 8, 5, 0.4)';
+      ctx.lineWidth = 0.65;
+      ctx.beginPath(); ctx.moveTo(wr[0], wr[1]); ctx.lineTo(a[0], a[1]); ctx.stroke();
+    }
+    // Костяные лучи: плечо -> локоть -> запястье -> «пальцы» веера
+    const bone = (a, b, lw) => {
+      ctx.strokeStyle = 'rgba(8, 5, 3, 0.9)'; ctx.lineWidth = lw + 1.6; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      ctx.strokeStyle = '#9c8873'; ctx.lineWidth = lw;
+      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      ctx.strokeStyle = 'rgba(235, 220, 196, 0.45)'; ctx.lineWidth = Math.max(0.55, lw * 0.35);
+      ctx.beginPath(); ctx.moveTo(a[0], a[1] - 0.4); ctx.lineTo(b[0], b[1] - 0.4); ctx.stroke();
+    };
+    bone(sh, elb, 2.7); bone(elb, wr, 2.4);
+    for (let i = 0; i < tips.length; i++) bone(wr, tips[i], i === 0 ? 2.1 : 1.55);
+    // Суставы
+    for (const p of [sh, elb, wr]) {
+      ctx.fillStyle = 'rgba(8, 5, 3, 0.9)'; ctx.beginPath(); ctx.arc(p[0], p[1], 2.5, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#93806c'; ctx.beginPath(); ctx.arc(p[0], p[1], 1.7, 0, TAU); ctx.fill();
+    }
+    // Коготь на сгибе крыла и на первом «пальце»
+    fillPolygon(ctx, [[wr[0] + 0.4, wr[1] - 2.2], [wr[0] + 4.6, wr[1] - 5.6], [wr[0] + 2.4, wr[1] - 0.4]], '#d6c5ad', el.light, 0.6);
+    fillPolygon(ctx, [[tips[0][0] - 1.5, tips[0][1] - 1.0], [tips[0][0] + 3.8, tips[0][1] - 2.2], [tips[0][0] + 0.2, tips[0][1] + 1.8]], '#d6c5ad', el.light, 0.55);
     ctx.restore();
   },
 
+  drawGargoyle(ctx, u, time) {
+    if (u.viewDir === 'down') { this.drawGargoyleFront(ctx, u, time); return; }
+    if (u.viewDir === 'up') { this.drawGargoyleBack(ctx, u, time); return; }
+    const el = ELEMENTS.earth, col = FACTIONS[u.faction];
+    const moving = !!u.moving;
+    const flap = Math.sin(time * 0.011 + u.bobPhase);
+    const bob = Math.sin(time * 0.004 + u.bobPhase) * 2;
+    const dir = u.facing || 1;
+    const step = moving ? Math.sin(time * 0.01 + u.bobPhase) * 1.3 : 0;
+    ctx.save();
+    ctx.fillStyle = 'rgba(2, 6, 14, 0.26)';
+    ctx.beginPath(); ctx.ellipse(u.x, u.y + 14, 12, 4.4, 0, 0, TAU); ctx.fill();
+    ctx.translate(u.x, u.y - 8 + bob);
+    ctx.scale(dir, 1);
+    // Дальнее крыло (за корпусом)
+    ctx.save(); ctx.translate(3, 0.5); ctx.scale(0.84, 0.84);
+    this.drawGargoyleWing(ctx, -1, flap * 0.85, el, true, 0.8);
+    ctx.restore();
+    // Хвост в профиль
+    ctx.strokeStyle = 'rgba(8, 5, 3, 0.85)'; ctx.lineWidth = 4.2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-4, 7); ctx.quadraticCurveTo(-14, 12, -15, 7 + Math.sin(time * 0.005 + u.bobPhase) * 1.4); ctx.stroke();
+    ctx.strokeStyle = '#4b4037'; ctx.lineWidth = 2.8;
+    ctx.beginPath(); ctx.moveTo(-4, 7); ctx.quadraticCurveTo(-14, 12, -15, 7 + Math.sin(time * 0.005 + u.bobPhase) * 1.4); ctx.stroke();
+    fillPolygon(ctx, [[-15.6, 8.2], [-21.4, 7.0], [-15.6, 4.6]], '#5b4d41', el.light, 0.7);
+    // Дальняя нога
+    fillRoundRect(ctx, -5.4 + step * 0.35, 8.4, 3.8, 5.6, 1.5, '#3e342c', 'rgba(8, 5, 3, 0.85)', 0.75);
+    ctx.fillStyle = '#d9c7a8';
+    for (const dx of [-1.2, 0.4]) fillPolygon(ctx, [[-5.4 + step * 0.35 + dx, 13.8], [-4.6 + step * 0.35 + dx, 16.4], [-3.8 + step * 0.35 + dx, 13.8]], '#d9c7a8', null);
+    // Корпус в профиль: грудь вперёд (+x), спина назад (-x)
+    const bg = ctx.createLinearGradient(0, -11, 0, 13);
+    bg.addColorStop(0, '#94816d'); bg.addColorStop(0.48, '#55463a'); bg.addColorStop(1, '#1c1612');
+    ctx.beginPath(); ctx.ellipse(-0.5, 2, 8.6, 11.2, 0.08, 0, TAU);
+    ctx.fillStyle = bg; ctx.fill();
+    ctx.strokeStyle = 'rgba(8, 5, 3, 0.9)'; ctx.lineWidth = 1.2; ctx.stroke();
+    // Каменные пластины груди и руна на боку
+    fillPolygon(ctx, [[-4.0, -5.4], [4.8, -4.4], [6.0, 2.6], [2.8, 8.0], [-4.0, 7.2], [-6.4, 1.2]], '#5d5044', 'rgba(8, 5, 3, 0.72)', 0.8);
+    ctx.strokeStyle = hexToRgba(el.color, 0.58 + 0.22 * Math.sin(time * 0.005 + u.bobPhase)); ctx.lineWidth = 0.95;
+    ctx.beginPath(); ctx.moveTo(-2.8, -3.0); ctx.lineTo(1.2, 0.8); ctx.lineTo(-2.0, 5.2); ctx.stroke();
+    drawStarShape(ctx, 0.8, 1.0, 2.2, 0.85, 4, 0.2, el.light, null);
+    // Шипы вдоль позвоночника
+    for (const [sx, sy, sz] of [[-5.2, -6.2, 3.4], [-6.8, -1.0, 2.6], [-6.4, 4.2, 2.2]]) {
+      fillPolygon(ctx, [[sx, sy + 1.6], [sx - sz, sy - 1.6], [sx + 0.8, sy - 1.2]], '#6b5a4b', 'rgba(8, 5, 3, 0.75)', 0.7);
+    }
+    // Ближняя нога с когтями
+    fillRoundRect(ctx, 1.8 - step * 0.35, 8.8, 4.2, 6.2, 1.7, '#4a3e35', 'rgba(8, 5, 3, 0.85)', 0.8);
+    ctx.fillStyle = '#d9c7a8';
+    for (const dx of [-1.0, 0.7, 2.3]) fillPolygon(ctx, [[1.9 - step * 0.35 + dx, 14.8], [2.7 - step * 0.35 + dx, 17.2], [3.3 - step * 0.35 + dx, 14.8]], '#d9c7a8', null);
+    // Шея и голова в профиль: морда и рог смотрят вперёд (+x)
+    fillRoundRect(ctx, 4.0, -7.6, 5.2, 6.0, 2.2, '#5f5043', 'rgba(8, 5, 3, 0.82)', 0.85);
+    fillRoundRect(ctx, 6.6, -10.6, 9.4, 8.0, 3.6, '#6b5a4b', 'rgba(8, 5, 3, 0.88)', 1.0);
+    fillPolygon(ctx, [[12.2, -8.4], [18.8, -5.6], [18.2, -2.0], [12.8, -1.4]], '#5d4e42', 'rgba(8, 5, 3, 0.85)', 0.85);
+    fillPolygon(ctx, [[13.4, -8.4], [15.4, -10.0], [16.6, -7.8]], el.light, el.color, 0.75);
+    ctx.fillStyle = '#ffd166';
+    ctx.beginPath(); ctx.arc(13.0, -6.2, 1.35, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#fff6c8';
+    ctx.beginPath(); ctx.arc(13.4, -6.6, 0.45, 0, TAU); ctx.fill();
+    fillPolygon(ctx, [[16.2, -3.8], [16.8, -1.2], [17.8, -3.6]], '#e6d6bd', null);
+    // Рог, ухо и кольцо
+    fillPolygon(ctx, [[8.2, -10.2], [4.4, -19.6], [11.8, -11.0]], el.light, el.color, 0.85);
+    ctx.strokeStyle = '#8d816f'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(7.2, -14.6, 1.35, 0, TAU); ctx.stroke();
+    fillPolygon(ctx, [[7.4, -9.2], [3.6, -11.4 + Math.sin(time * 0.004 + u.bobPhase) * 0.7], [7.8, -6.2]], '#6b5a4b', 'rgba(8, 5, 3, 0.8)', 0.7);
+    // Ближнее крыло поверх корпуса: видны кости и перепонки
+    ctx.save(); ctx.translate(-0.6, -1.4);
+    this.drawGargoyleWing(ctx, -1, flap, el, false, 1);
+    ctx.restore();
+    // Пояс и трещины
+    ctx.fillStyle = col.main; ctx.fillRect(-7.2, 8.0, 14.4, 1.6);
+    ctx.strokeStyle = hexToRgba(el.color, 0.35 + 0.15 * Math.sin(time * 0.005 + u.bobPhase)); ctx.lineWidth = 0.75; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(2.2, 4.6); ctx.lineTo(4.4, 7.2); ctx.stroke();
+    ctx.restore();
+  },
+
+  drawGargoyleFront(ctx, u, time) {
+    const el = ELEMENTS.earth, col = FACTIONS[u.faction];
+    const moving = !!u.moving;
+    const flap = Math.sin(time * 0.011 + u.bobPhase);
+    const bob = Math.sin(time * 0.004 + u.bobPhase) * 2;
+    ctx.save();
+    ctx.fillStyle = 'rgba(2, 6, 14, 0.26)';
+    ctx.beginPath(); ctx.ellipse(u.x, u.y + 14, 14, 4.8, 0, 0, TAU); ctx.fill();
+    ctx.translate(u.x, u.y - 8 + bob);
+    // Крылья за корпусом
+    ctx.save();
+    this.drawGargoyleWing(ctx, -1, flap, el, false, 1);
+    this.drawGargoyleWing(ctx, 1, flap, el, false, 1);
+    ctx.restore();
+    // Хвост вниз за лапами
+    fillPolygon(ctx, [[-2.4, 11], [0, 19 + Math.sin(time * 0.005 + u.bobPhase) * 1.2], [2.6, 11]], '#4b4037', 'rgba(8, 5, 3, 0.82)', 0.8);
+    fillPolygon(ctx, [[-3.0, 15.2], [0, 20.6], [3.0, 15.2], [0, 13.4]], el.light, el.color, 0.6);
+    // Лапы с когтями
+    for (const s of [-1, 1]) {
+      fillRoundRect(ctx, s * 4.8 - 2.0, 9.6, 4.0, 5.4, 1.5, '#4a3e35', 'rgba(8, 5, 3, 0.84)', 0.8);
+      ctx.fillStyle = '#d9c7a8';
+      for (const dx of [-1.1, 0.5]) fillPolygon(ctx, [[s * 4.8 + dx, 14.8], [s * 4.8 + dx + 0.8, 17.4], [s * 4.8 + dx + 1.5, 14.8]], '#d9c7a8', null);
+    }
+    // Корпус анфас
+    const bg = ctx.createLinearGradient(0, -10, 0, 13);
+    bg.addColorStop(0, '#9a8773'); bg.addColorStop(0.5, '#55463a'); bg.addColorStop(1, '#1c1612');
+    ctx.beginPath(); ctx.ellipse(0, 2, 9.0, 11.2, 0, 0, TAU);
+    ctx.fillStyle = bg; ctx.fill();
+    ctx.strokeStyle = 'rgba(8, 5, 3, 0.9)'; ctx.lineWidth = 1.2; ctx.stroke();
+    // Нагрудные пластины и руна
+    fillPolygon(ctx, [[-7.2, 1.0], [0, -2.4], [7.2, 1.0], [5.2, 8.8], [0, 11], [-5.2, 8.8]], '#5d5044', 'rgba(8, 5, 3, 0.72)', 0.85);
+    drawStarShape(ctx, 0, 4.4, 2.9, 1.1, 4, 0, el.light, el.color, 0.45);
+    fillPolygon(ctx, [[-6.8, -5.4], [0, -8.2], [6.8, -5.4], [5.2, -1.4], [0, -3.2], [-5.2, -1.4]], '#6b5a4b', 'rgba(8, 5, 3, 0.72)', 0.8);
+    // Плечи-наросты
+    for (const s of [-1, 1]) {
+      fillPolygon(ctx, [[s * 8.2, -4.8], [s * 11.4, -7.2], [s * 10.2, -1.8], [s * 7.8, 0.2]], '#6b5a4b', 'rgba(8, 5, 3, 0.78)', 0.78);
+    }
+    // Шея и голова анфас
+    fillRoundRect(ctx, -3.8, -10.6, 7.6, 5.6, 2.0, '#5f5043', 'rgba(8, 5, 3, 0.82)', 0.8);
+    fillRoundRect(ctx, -5.2, -13.2, 10.4, 8.8, 4.0, '#6b5a4b', 'rgba(8, 5, 3, 0.9)', 1.05);
+    // Уши-перепонки
+    fillPolygon(ctx, [[-8.2, -9.6], [-13.6, -12.6 + Math.sin(time * 0.004 + u.bobPhase) * 0.8], [-8.4, -5.8]], '#6b5a4b', 'rgba(8, 5, 3, 0.8)', 0.7);
+    fillPolygon(ctx, [[8.2, -9.6], [13.6, -12.6 - Math.sin(time * 0.004 + u.bobPhase) * 0.8], [8.4, -5.8]], '#6b5a4b', 'rgba(8, 5, 3, 0.8)', 0.7);
+    // Рога с кольцами
+    fillPolygon(ctx, [[-5.0, -12.2], [-9.0, -20.8], [-2.0, -13.6]], el.light, el.color, 0.82);
+    fillPolygon(ctx, [[5.0, -12.2], [9.0, -20.8], [2.0, -13.6]], el.light, el.color, 0.82);
+    ctx.strokeStyle = '#8d816f'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(-6.4, -16.6, 1.3, 0, TAU); ctx.arc(6.4, -16.6, 1.3, 0, TAU); ctx.stroke();
+    // Глаза, ноздри, клыки
+    for (const s of [-1, 1]) {
+      ctx.fillStyle = '#ffd166'; ctx.beginPath(); ctx.arc(s * 2.5, -9.0, 1.35, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#fff6c8'; ctx.beginPath(); ctx.arc(s * 2.2, -9.4, 0.45, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#3d3026'; ctx.beginPath(); ctx.arc(s * 1.1, -5.6, 0.65, 0, TAU); ctx.fill();
+    }
+    ctx.fillStyle = '#e6d6bd';
+    fillPolygon(ctx, [[-2.6, -5.0], [-1.5, -2.0], [-0.5, -5.0]], '#e6d6bd', null);
+    fillPolygon(ctx, [[0.7, -5.0], [1.8, -2.2], [2.8, -5.0]], '#e6d6bd', null);
+    // Пояс, прожилки и заклёпки
+    ctx.fillStyle = col.main; ctx.fillRect(-8.2, 8.0, 16.4, 1.7);
+    ctx.strokeStyle = hexToRgba(el.color, 0.35 + 0.2 * Math.sin(time * 0.005 + u.bobPhase)); ctx.lineWidth = 0.8; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-3.4, -1.8); ctx.lineTo(-1.4, 3.0); ctx.lineTo(-4.0, 7.4);
+    ctx.moveTo(2.4, 5.0); ctx.lineTo(4.4, 8.4);
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(205, 185, 160, 0.45)';
+    for (const [rx, ry] of [[-6.0, 3.0], [6.0, 2.2], [0, 9.6]]) { ctx.beginPath(); ctx.arc(rx, ry, 0.8, 0, TAU); ctx.fill(); }
+    ctx.restore();
+  },
+
+  drawGargoyleBack(ctx, u, time) {
+    const el = ELEMENTS.earth, col = FACTIONS[u.faction];
+    const moving = !!u.moving;
+    const flap = Math.sin(time * 0.011 + u.bobPhase + 0.4);
+    const bob = Math.sin(time * 0.004 + u.bobPhase + 0.3) * 2;
+    ctx.save();
+    ctx.fillStyle = 'rgba(2, 6, 14, 0.26)';
+    ctx.beginPath(); ctx.ellipse(u.x, u.y + 14, 14, 4.8, 0, 0, TAU); ctx.fill();
+    ctx.translate(u.x, u.y - 8 + bob);
+    // Крылья со спины (тыльная сторона перепонок темнее)
+    this.drawGargoyleWing(ctx, -1, flap, el, true, 1);
+    this.drawGargoyleWing(ctx, 1, flap, el, true, 1);
+    // Хвост по центру вниз
+    ctx.strokeStyle = 'rgba(8, 5, 3, 0.85)'; ctx.lineWidth = 4.2; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(0, 7); ctx.quadraticCurveTo(2.8 + Math.sin(time * 0.005 + u.bobPhase) * 1.2, 14, 0.6, 18); ctx.stroke();
+    ctx.strokeStyle = '#4b4037'; ctx.lineWidth = 2.8;
+    ctx.beginPath(); ctx.moveTo(0, 7); ctx.quadraticCurveTo(2.8 + Math.sin(time * 0.005 + u.bobPhase) * 1.2, 14, 0.6, 18); ctx.stroke();
+    fillPolygon(ctx, [[0.6, 16.4], [-3.0, 21.0], [0.4, 19.4], [4.2, 21.2]], '#5b4d41', el.light, 0.7);
+    // Лапы с когтями
+    for (const s of [-1, 1]) {
+      fillRoundRect(ctx, s * 4.8 - 2.0, 9.6, 4.0, 5.4, 1.5, '#3e342c', 'rgba(8, 5, 3, 0.84)', 0.8);
+      ctx.fillStyle = '#d9c7a8';
+      for (const dx of [-1.1, 0.5]) fillPolygon(ctx, [[s * 4.8 + dx, 14.8], [s * 4.8 + dx + 0.8, 17.4], [s * 4.8 + dx + 1.5, 14.8]], '#d9c7a8', null);
+    }
+    // Спина: панцирные пластины, позвоночник и руна
+    const bg = ctx.createLinearGradient(0, -10, 0, 13);
+    bg.addColorStop(0, '#7f6f5e'); bg.addColorStop(0.5, '#493c31'); bg.addColorStop(1, '#19130f');
+    ctx.beginPath(); ctx.ellipse(0, 2, 9.0, 11.2, 0, 0, TAU);
+    ctx.fillStyle = bg; ctx.fill();
+    ctx.strokeStyle = 'rgba(8, 5, 3, 0.9)'; ctx.lineWidth = 1.2; ctx.stroke();
+    fillPolygon(ctx, [[-7.0, -4.8], [0, -8.0], [7.0, -4.8], [5.2, 0.4], [0, -2.2], [-5.2, 0.4]], '#5d5044', 'rgba(8, 5, 3, 0.72)', 0.82);
+    fillPolygon(ctx, [[-5.8, 1.2], [0, -1.4], [5.8, 1.2], [4.4, 7.2], [0, 9.4], [-4.4, 7.2]], '#51443a', 'rgba(8, 5, 3, 0.72)', 0.82);
+    // Позвонки-шипы вдоль спины
+    for (const [sy, sz] of [[-8.6, 3.2], [-2.8, 2.7], [2.8, 2.4], [7.8, 2.0]]) {
+      fillPolygon(ctx, [[-1.6, sy], [0, sy - sz], [1.6, sy]], '#6b5a4b', 'rgba(8, 5, 3, 0.7)', 0.65);
+    }
+    ctx.strokeStyle = hexToRgba(el.color, 0.5 + 0.2 * Math.sin(time * 0.005 + u.bobPhase)); ctx.lineWidth = 0.85;
+    ctx.beginPath(); ctx.moveTo(-2.4, 2.2); ctx.lineTo(1.2, 4.8); ctx.lineTo(-1.4, 8.0); ctx.stroke();
+    // Лопатки
+    for (const s of [-1, 1]) {
+      fillPolygon(ctx, [[s * 5.4, -5.2], [s * 9.8, -4.0], [s * 8.8, 0.6], [s * 5.2, 0.2]], '#6b5a4b', 'rgba(8, 5, 3, 0.76)', 0.75);
+    }
+    // Затылок, уши и рога со спины
+    fillRoundRect(ctx, -3.8, -10.6, 7.6, 5.6, 2.0, '#5f5043', 'rgba(8, 5, 3, 0.82)', 0.8);
+    fillRoundRect(ctx, -5.2, -13.2, 10.4, 8.6, 4.0, '#665546', 'rgba(8, 5, 3, 0.9)', 1.05);
+    fillPolygon(ctx, [[-8.2, -9.6], [-13.6, -12.6 + Math.sin(time * 0.004 + u.bobPhase) * 0.8], [-8.4, -5.8]], '#6b5a4b', 'rgba(8, 5, 3, 0.8)', 0.7);
+    fillPolygon(ctx, [[8.2, -9.6], [13.6, -12.6 - Math.sin(time * 0.004 + u.bobPhase) * 0.8], [8.4, -5.8]], '#6b5a4b', 'rgba(8, 5, 3, 0.8)', 0.7);
+    fillPolygon(ctx, [[-5.0, -12.2], [-9.0, -20.8], [-2.0, -13.6]], el.light, el.color, 0.82);
+    fillPolygon(ctx, [[5.0, -12.2], [9.0, -20.8], [2.0, -13.6]], el.light, el.color, 0.82);
+    ctx.strokeStyle = '#8d816f'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(-6.4, -16.6, 1.3, 0, TAU); ctx.arc(6.4, -16.6, 1.3, 0, TAU); ctx.stroke();
+    ctx.strokeStyle = 'rgba(20, 14, 10, 0.65)'; ctx.lineWidth = 0.75;
+    ctx.beginPath(); ctx.moveTo(0, -12.4); ctx.lineTo(0, -5.2); ctx.stroke();
+    // Пояс и заклёпки
+    ctx.fillStyle = col.main; ctx.fillRect(-8.2, 8.0, 16.4, 1.7);
+    ctx.fillStyle = 'rgba(205, 185, 160, 0.45)';
+    for (const [rx, ry] of [[-6.2, 3.2], [6.2, 3.2], [0, 8.8]]) { ctx.beginPath(); ctx.arc(rx, ry, 0.8, 0, TAU); ctx.fill(); }
+    ctx.restore();
+  },
   drawPhantom(ctx, u, time) {
     const el = ELEMENTS.void;
     const bob = Math.sin(time * 0.007 + u.bobPhase) * 2;
@@ -21181,6 +21762,13 @@ Object.assign(Renderer.prototype, {
     fillPolygon(ctx, [[-5, -12 + bob], [0, -21 + bob], [5, -12 + bob]], el.light, el.color, 0.9);
     fillPolygon(ctx, [[-11, -7 + bob], [-8.4, -15 + bob], [-4, -10 + bob]], el.light, el.color, 0.75);
     fillPolygon(ctx, [[11, -7 + bob], [8.4, -15 + bob], [4, -10 + bob]], el.light, el.color, 0.75);
+    // Каменные руки по бокам (в покое и движении)
+    if (!u.carrying && !u.carryingPriest) {
+      const swing = moving ? Math.sin(time * 0.013 + u.bobPhase) * 1.5 : Math.sin(time * 0.003 + u.bobPhase) * 0.6;
+      for (const sd of [-1, 1]) {
+        this.drawBasaltCrawlerArm(ctx, sd * 10.8, -2.2 + bob, sd * (16.6 + swing * 0.4), 1.8 + bob, sd * (15.8 - swing * 0.4), 6.0 + bob, 3.7, el, sd > 0 ? 1 : 0.92);
+      }
+    }
     // Голова спереди с рогом, глазами, зубами и усами-угольками
     fillPolygon(ctx, [[-2.6, -9 + bob], [0, -15.4 + bob], [2.8, -9 + bob]], el.light, el.color, 0.85);
     fillRoundRect(ctx, -7, -8 + bob, 14, 10, 4, '#5c4a3c', 'rgba(6, 4, 2, 0.88)', 1.15);
@@ -21241,6 +21829,13 @@ Object.assign(Renderer.prototype, {
     fillPolygon(ctx, [[-5, -11 + bob], [0, -22 + bob], [5, -11 + bob]], el.light, el.color, 0.95);
     fillPolygon(ctx, [[-11.4, -7 + bob], [-8.8, -16 + bob], [-4.2, -10 + bob]], el.light, el.color, 0.8);
     fillPolygon(ctx, [[11.4, -7 + bob], [8.8, -16 + bob], [4.2, -10 + bob]], el.light, el.color, 0.8);
+    // Каменные руки по бокам (вид со спины)
+    if (!u.carrying && !u.carryingPriest) {
+      const swing = moving ? Math.sin(time * 0.013 + u.bobPhase + 1.2) * 1.5 : Math.sin(time * 0.003 + u.bobPhase + 0.8) * 0.6;
+      for (const sd of [-1, 1]) {
+        this.drawBasaltCrawlerArm(ctx, sd * 10.6, -2.2 + bob, sd * (16.4 + swing * 0.4), 1.8 + bob, sd * (15.6 - swing * 0.4), 6.0 + bob, 3.7, el, sd > 0 ? 0.92 : 1);
+      }
+    }
     ctx.fillStyle = col.main; ctx.fillRect(-9, 7.6, 18, 1.8);
     ctx.save(); ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < 3; i++) {
