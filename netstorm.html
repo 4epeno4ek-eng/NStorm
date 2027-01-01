@@ -16610,16 +16610,67 @@ Object.assign(Renderer.prototype, {
       ctx.beginPath(); ctx.ellipse(0.08 * S, -8.9 * S, 0.9 * S, 1.7 * S, 0.08, Math.PI * 0.55, Math.PI * 1.82); ctx.stroke();
       ctx.strokeStyle = 'rgba(8, 6, 7, 0.7)'; ctx.lineWidth = 0.6 * S;
       ctx.beginPath(); ctx.ellipse(-1.6 * S, -11.0 * S, 0.55 * S, 0.85 * S, -0.2, 0, TAU); ctx.stroke();
-      // Грибы-трутовики
-      for (let i = 0; i < 3; i++) {
-        const sideF = i === 1 ? 1 : -1;
-        const fx = (0.2 + sideF * (2.5 + (i === 2 ? 0.35 : 0))) * S;
-        const fy = (-3.4 - i * 2.5) * S;
-        ctx.fillStyle = i === 1 ? 'rgba(206, 148, 86, 0.86)' : (i === 0 ? 'rgba(164, 196, 190, 0.82)' : 'rgba(184, 156, 116, 0.82)');
-        ctx.beginPath(); ctx.ellipse(fx, fy, 1.55 * S, 0.62 * S, sideF * 0.22, 0, TAU); ctx.fill();
-        ctx.strokeStyle = 'rgba(40, 24, 12, 0.4)'; ctx.lineWidth = 0.35 * S; ctx.stroke();
-        ctx.fillStyle = 'rgba(255, 240, 214, 0.42)';
-        ctx.beginPath(); ctx.ellipse(fx - 0.2 * S, fy - 0.25 * S, 0.82 * S, 0.26 * S, sideF * 0.22, 0, TAU); ctx.fill();
+      // Наросты-сучки на коре (в тон древесине, без светлых «эллипсов»)
+      for (let i = 0; i < 2; i++) {
+        const sideK = i ? 1 : -1;
+        const kx = (0.2 + sideK * 2.15) * S;
+        const ky = (-4.8 - i * 3.2) * S;
+        ctx.save();
+        ctx.translate(kx, ky); ctx.rotate(sideK * 0.18);
+        const burl = [];
+        for (let q = 0; q < 8; q++) {
+          const a = (q / 8) * TAU;
+          const rk = 0.78 + rnd(4400 + i * 13 + q) * 0.42;
+          burl.push([Math.cos(a) * 1.35 * S * rk, Math.sin(a) * 1.75 * S * rk]);
+        }
+        fillPolygon(ctx, burl, trunkCol, 'rgba(6, 4, 5, 0.62)', 0.55 * S);
+        ctx.strokeStyle = trunkDeep; ctx.lineWidth = 0.62 * S;
+        ctx.beginPath(); ctx.ellipse(0, 0, 0.66 * S, 0.95 * S, 0, 0, TAU); ctx.stroke();
+        ctx.fillStyle = 'rgba(7, 5, 6, 0.78)';
+        ctx.beginPath(); ctx.ellipse(0, 0.06 * S, 0.43 * S, 0.64 * S, 0, 0, TAU); ctx.fill();
+        ctx.strokeStyle = trunkHi; ctx.lineWidth = 0.42 * S;
+        ctx.beginPath(); ctx.ellipse(-0.12 * S, 0, 0.62 * S, 0.9 * S, 0, Math.PI * 0.6, Math.PI * 1.75); ctx.stroke();
+        ctx.restore();
+      }
+      // Маленькие веточки-побеги, растущие вверх от ствола
+      const miniLeaf = (lx, ly, len, ang, col) => {
+        ctx.save(); ctx.translate(lx, ly); ctx.rotate(ang);
+        const w = len * 0.46;
+        ctx.beginPath(); ctx.moveTo(0, 0);
+        ctx.quadraticCurveTo(len * 0.42, -w, len, 0);
+        ctx.quadraticCurveTo(len * 0.42, w, 0, 0);
+        ctx.fillStyle = col; ctx.fill();
+        ctx.strokeStyle = edPal[0]; ctx.lineWidth = Math.max(0.32 * S, len * 0.055); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = Math.max(0.28 * S, len * 0.04);
+        ctx.beginPath(); ctx.moveTo(len * 0.1, 0); ctx.lineTo(len * 0.85, 0); ctx.stroke();
+        ctx.restore();
+      };
+      for (let i = 0; i < 2; i++) {
+        const sideB = i ? 1 : -1;
+        const by = (-6.2 - i * 2.9) * S;
+        const bx = sideB * 2.6 * S;
+        const ex = sideB * 5.4 * S, ey = (-10.1 - i * 2.0) * S;
+        limb(bx, by, sideB * 4.5 * S, by - 2.3 * S, ex, ey, 1.45, 0.34, 4450 + i * 17);
+        miniLeaf(ex, ey, 2.35 * S, -1.08 * sideB - 0.15, edPal[2]);
+        miniLeaf(ex, ey, 2.0 * S, -0.42 * sideB - 0.3, edPal[1]);
+        miniLeaf(ex - 0.45 * S * sideB, ey + 0.55 * S, 1.7 * S, -1.72 * sideB, edPal[3]);
+      }
+      // Маленькие грибы у корней — растут вверх
+      for (let i = 0; i < 4; i++) {
+        const sideM = i % 2 ? 1 : -1;
+        const mx = (i < 2 ? sideM * (4.4 + i * 0.7) : sideM * (2.7 + i * 0.4)) * S;
+        const my = (1.45 + (i % 2) * 0.35) * S;
+        const mh = (1.9 + rnd(4600 + i) * 1.5) * S;
+        ctx.strokeStyle = 'rgba(232, 220, 196, 0.92)'; ctx.lineWidth = Math.max(0.55 * S, 0.95 * S); ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(mx, my); ctx.quadraticCurveTo(mx + 0.25 * S * sideM, my - mh * 0.55, mx + 0.05 * S, my - mh); ctx.stroke();
+        const capC = i % 3 === 0 ? 'rgba(214, 128, 76, 0.95)' : (i % 3 === 1 ? 'rgba(224, 206, 172, 0.95)' : 'rgba(190, 152, 100, 0.95)');
+        fillPolygon(ctx, [[mx - 1.45 * S, my - mh], [mx - 1.05 * S, my - mh - 0.95 * S], [mx, my - mh - 1.35 * S], [mx + 1.05 * S, my - mh - 0.95 * S], [mx + 1.45 * S, my - mh]], capC, 'rgba(42, 25, 14, 0.55)', 0.45 * S);
+        if (bi === BIOME_SNOW) {
+          fillPolygon(ctx, [[mx - 0.9 * S, my - mh - 0.75 * S], [mx, my - mh - 1.2 * S], [mx + 0.9 * S, my - mh - 0.75 * S], [mx, my - mh - 0.6 * S]], 'rgba(246, 252, 255, 0.88)', null);
+        } else {
+          ctx.fillStyle = 'rgba(255, 238, 208, 0.5)';
+          ctx.beginPath(); ctx.ellipse(mx - 0.35 * S, my - mh - 0.55 * S, 0.34 * S, 0.2 * S, -0.4, 0, TAU); ctx.fill();
+        }
       }
       // Светящиеся руны и сок на стволе
       const runeGlow = 0.55 + 0.45 * Math.sin(t * 0.0022 + tr.ph);
