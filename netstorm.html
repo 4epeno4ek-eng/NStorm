@@ -21245,12 +21245,17 @@ Object.assign(Renderer.prototype, {
     ctx.fillStyle = '#e9dcff';
     ctx.beginPath(); ctx.arc(-11.2, 3.4, 1.2, 0, TAU); ctx.fill();
     ctx.beginPath(); ctx.arc(11.2, 3.4, 1.2, 0, TAU); ctx.fill();
+    // Глаза: белки остаются симметричной парой, а зрачки смотрят в сторону движения.
+    const look = (u.facing || 1) * 0.5;
     ctx.fillStyle = '#ffffff';
     ctx.beginPath(); ctx.arc(-2.6, -6, 1.6, 0, TAU); ctx.fill();
     ctx.beginPath(); ctx.arc(2.6, -6, 1.6, 0, TAU); ctx.fill();
     ctx.fillStyle = '#2b114f';
-    ctx.beginPath(); ctx.arc(-2.4, -5.7, 0.7, 0, TAU); ctx.fill();
-    ctx.beginPath(); ctx.arc(2.8, -5.7, 0.7, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(-2.6 + look, -5.8, 0.78, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(2.6 + look, -5.8, 0.78, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(224, 198, 255, 0.85)';
+    ctx.beginPath(); ctx.arc(-2.6 + look + 0.28, -6.15, 0.28, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(2.6 + look + 0.28, -6.15, 0.28, 0, TAU); ctx.fill();
     // Призрачные огоньки, кружащие вокруг плаща
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
