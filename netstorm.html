@@ -1920,6 +1920,23 @@ const BIOME_PROP_INFO = {
   campfire: 'Костёр', haystack: 'Стог сена', lava_pool: 'Лавовая лужа', vent: 'Фумарола',
   crystal_spire: 'Кристальный шпиль', lily_pond: 'Лотосовый пруд', giant_fern: 'Гигантский папоротник', big_flower: 'Дивный цветок'
 };
+// Цвета гейзера по биому острова: свечение, прожилки и кристаллы подстраиваются под палитру биома,
+// чтобы гейзер не выглядел чужим куском острова (порядок совпадает с BIOME_*).
+const GEYSER_BIOME_THEME = [
+  { vein: '190, 130, 255', glowCore: '255, 225, 255', glowMid: '220, 140, 255', glowDeep: '150, 80, 255', spark: '255, 225, 255',
+    crysTop: '255, 244, 255', crysMid: '232, 160, 255', crysBot: '132, 70, 220', crysEdge: '255, 230, 255' },
+  { vein: '140, 210, 255', glowCore: '235, 248, 255', glowMid: '150, 216, 255', glowDeep: '70, 130, 230', spark: '230, 246, 255',
+    crysTop: '250, 253, 255', crysMid: '190, 232, 255', crysBot: '86, 148, 220', crysEdge: '240, 250, 255' },
+  { vein: '255, 185, 95', glowCore: '255, 244, 214', glowMid: '255, 186, 92', glowDeep: '190, 96, 36', spark: '255, 226, 170',
+    crysTop: '255, 248, 222', crysMid: '255, 192, 104', crysBot: '184, 92, 34', crysEdge: '255, 232, 186' },
+  { vein: '255, 130, 60', glowCore: '255, 236, 200', glowMid: '255, 144, 62', glowDeep: '198, 56, 22', spark: '255, 190, 110',
+    crysTop: '255, 244, 222', crysMid: '255, 156, 78', crysBot: '190, 58, 24', crysEdge: '255, 214, 170' },
+  { vein: '120, 240, 255', glowCore: '230, 255, 255', glowMid: '124, 236, 255', glowDeep: '40, 154, 214', spark: '200, 250, 255',
+    crysTop: '240, 254, 255', crysMid: '150, 240, 255', crysBot: '50, 158, 212', crysEdge: '214, 250, 255' },
+  { vein: '150, 240, 140', glowCore: '240, 255, 226', glowMid: '154, 240, 136', glowDeep: '48, 156, 82', spark: '214, 255, 200',
+    crysTop: '244, 255, 236', crysMid: '164, 240, 146', crysBot: '52, 160, 88', crysEdge: '222, 255, 210' }
+];
+function geyserTheme(bi) { return GEYSER_BIOME_THEME[bi] || GEYSER_BIOME_THEME[0]; }
 const STUN_DURATION = 45000;
 const STUN_REVIVE_HP_RATIO = 0.3;
 const HARVESTER_REWARD = 50;
@@ -11088,9 +11105,9 @@ class Renderer {
       ['#34586a', '#3c6577', '#30505f', '#447285', '#38606c', '#33606a', '#3f6e7e'], // кристаллический
       ['#34574d', '#3b6353', '#2e4d45', '#427060', '#38604f', '#3a6654', '#30584a']  // джунгли
     ];
-    const palette = isGeyser
-      ? ['#3a4a61', '#3f5068', '#374860', '#42536a']
-      : (PALETTES[bi] || PALETTES[0]);
+    // Гейзер — часть острова, поэтому его плита использует палитру родного биома,
+    // а не отдельную сине-серую (иначе выглядит как кусок чужого острова).
+    const palette = PALETTES[bi] || PALETTES[0];
     const region = hash2(Math.floor(x / 2), Math.floor(y / 2), S + 5);
     const base = palette[Math.floor(clamp(h1 * 0.5 + region * 0.5, 0, 0.999) * palette.length)];
 
@@ -11454,8 +11471,9 @@ class Renderer {
         }
       }
     } else {
-      // Гейзер: тёмная порода с фиолетовыми прожилками (особая зона, независимо от биома)
-      ctx.strokeStyle = 'rgba(190, 130, 255, 0.22)';
+      // Гейзер: прожилки и искры в цветовой гамме биома острова
+      const gt = geyserTheme(bi);
+      ctx.strokeStyle = 'rgba(' + gt.vein + ', 0.22)';
       ctx.lineWidth = 1.1;
       ctx.lineCap = 'round';
       ctx.beginPath();
@@ -11473,21 +11491,24 @@ class Renderer {
     const cx = x * TILE + TILE / 2;
     const cy = y * TILE + TILE / 2;
     const pulse = 0.5 + 0.5 * Math.sin(time * 0.004 + x * 1.7 + y * 0.9);
+    const map = this.game.map;
+    const bi = (map && map.biome ? map.biome[map.idx(x, y)] : 0) || 0;
+    const gt = geyserTheme(bi);
 
     ctx.save();
-    // Аддитивное свечение кристаллов гейзера (bloom)
+    // Аддитивное свечение кристаллов гейзера (bloom) в цветах биома
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     const g = ctx.createRadialGradient(cx, cy, 1, cx, cy, 30);
-    g.addColorStop(0, 'rgba(255, 225, 255, ' + (0.62 + 0.24 * pulse).toFixed(3) + ')');
-    g.addColorStop(0.35, 'rgba(220, 140, 255, ' + (0.38 + 0.2 * pulse).toFixed(3) + ')');
-    g.addColorStop(1, 'rgba(150, 80, 255, 0)');
+    g.addColorStop(0, 'rgba(' + gt.glowCore + ', ' + (0.62 + 0.24 * pulse).toFixed(3) + ')');
+    g.addColorStop(0.35, 'rgba(' + gt.glowMid + ', ' + (0.38 + 0.2 * pulse).toFixed(3) + ')');
+    g.addColorStop(1, 'rgba(' + gt.glowDeep + ', 0)');
     ctx.fillStyle = g;
     ctx.fillRect(cx - 31, cy - 31, 62, 62);
     ctx.restore();
 
     // Разлом-трещина
-    ctx.strokeStyle = 'rgba(255, 215, 255, ' + (0.56 + 0.3 * pulse).toFixed(3) + ')';
+    ctx.strokeStyle = 'rgba(' + gt.spark + ', ' + (0.56 + 0.3 * pulse).toFixed(3) + ')';
     ctx.lineWidth = 1.25;
     ctx.lineCap = 'round';
     ctx.beginPath();
@@ -11513,11 +11534,11 @@ class Renderer {
       ctx.translate(s.x, s.y);
       ctx.rotate(s.rot);
       const cg = ctx.createLinearGradient(0, -s.h, 0, s.h * 0.4);
-      cg.addColorStop(0, 'rgba(255, 244, 255, ' + (0.92 + 0.08 * pulse).toFixed(3) + ')');
-      cg.addColorStop(0.45, 'rgba(232, 160, 255, 0.92)');
-      cg.addColorStop(1, 'rgba(132, 70, 220, 0.9)');
+      cg.addColorStop(0, 'rgba(' + gt.crysTop + ', ' + (0.92 + 0.08 * pulse).toFixed(3) + ')');
+      cg.addColorStop(0.45, 'rgba(' + gt.crysMid + ', 0.92)');
+      cg.addColorStop(1, 'rgba(' + gt.crysBot + ', 0.9)');
       ctx.fillStyle = cg;
-      fillPolygon(ctx, [[0, -s.h], [s.w, 0], [0, s.h * 0.42], [-s.w, 0]], cg, 'rgba(255, 230, 255, 0.65)', 0.9);
+      fillPolygon(ctx, [[0, -s.h], [s.w, 0], [0, s.h * 0.42], [-s.w, 0]], cg, 'rgba(' + gt.crysEdge + ', 0.65)', 0.9);
       ctx.restore();
     }
 
@@ -11529,7 +11550,7 @@ class Renderer {
       const qx = cx + Math.sin(time * 0.0018 + i * 1.9 + x) * (6 + i * 1.7);
       const qy = cy - 2 - ph * 24;
       const a = Math.sin(ph * Math.PI) * 0.85;
-      ctx.fillStyle = 'rgba(255, 225, 255, ' + a.toFixed(3) + ')';
+      ctx.fillStyle = 'rgba(' + gt.spark + ', ' + a.toFixed(3) + ')';
       drawStarShape(ctx, qx, qy, 1.3 + (i % 2) * 0.6, 0.5, 4, time * 0.002 + i, ctx.fillStyle, null);
     }
     ctx.restore();
