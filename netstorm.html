@@ -144,6 +144,9 @@ button { font-family: inherit; }
 .enemy-card.captured .priest-badge { filter: grayscale(0.65) brightness(0.8); }
 .enemy-card.dead { opacity: 0.65; }
 .enemy-card.dead .priest-state { color: #9aa7bd; }
+.enemy-card.fogged { opacity: 0.62; }
+.enemy-card.fogged .priest-state { color: #8ea6c8; }
+.enemy-card.fogged .priest-hpbar { opacity: 0.25; }
 .enemy-card.shielded { border-color: rgba(255, 222, 140, 0.7); background: rgba(48, 40, 18, 0.55); box-shadow: 0 0 16px rgba(255, 210, 110, 0.16); }
 .enemy-card.shielded .priest-state { color: #ffe6a6; }
 .priest-enemies.many { gap: 4px; }
@@ -352,7 +355,9 @@ button { font-family: inherit; }
 .gfx-toggles { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 6px; }
 /* Опция для телефона: автопривязка мостов (в меню показывается на сенсорных устройствах) */
 .bridge-snap-row { display: none; margin-top: 8px; }
-.bridge-snap-row .gfx-toggle { width: 100%; border-color: rgba(110, 170, 240, 0.2); background: rgba(10, 22, 46, 0.45); }
+.bridge-snap-row .gfx-toggle,
+.fog-option-row .gfx-toggle { width: 100%; border-color: rgba(110, 170, 240, 0.2); background: rgba(10, 22, 46, 0.45); }
+.fog-option-row { display: block; margin-top: 8px; }
 .gfx-toggle {
   /* Все тумблеры — одинаковой высоты (даже если подпись в две строки) */
   display: flex; align-items: center; gap: 6px; height: 36px; padding: 3px 6px; border-radius: 7px; border: 1px solid transparent;
@@ -426,13 +431,13 @@ button { font-family: inherit; }
 .panel-tip { color: #6f91bb; letter-spacing: 0.25px; font-weight: 600; font-size: 8px; text-transform: none; }
 /* Панель строительства всегда резервирует 8 колонок (максимальный ростер — Солнце),
    поэтому при смене стихии ширина дока и ряд вкладок не прыгают. */
-.build-panel { --build-col: 54px; --build-gap: 3px; }
+.build-panel { --build-col: 62px; --build-gap: 3px; }
 .build-row { display: grid; grid-template-columns: repeat(8, var(--build-col)); gap: var(--build-gap); align-items: stretch; }
 .build-btn {
-  position: relative; width: var(--build-col); height: 67px; padding: 2px 1px 3px; flex-shrink: 0;
+  position: relative; width: var(--build-col); height: 77px; padding: 2px 2px 3px; flex-shrink: 0;
   display: flex; flex-direction: column; align-items: center; justify-content: flex-start;
   background: linear-gradient(180deg, rgba(28, 48, 86, 0.8), rgba(10, 19, 41, 0.9));
-  border: 1px solid rgba(102, 160, 232, 0.23); border-radius: 9px; color: #d7e7ff; cursor: pointer;
+  border: 1px solid rgba(102, 160, 232, 0.23); border-radius: 10px; color: #d7e7ff; cursor: pointer;
   transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease, box-shadow 0.12s ease, opacity 0.15s;
 }
 .build-btn:hover { transform: translateY(-2px); border-color: rgba(111, 226, 255, 0.68); box-shadow: 0 5px 16px rgba(30, 140, 220, 0.28); }
@@ -445,14 +450,14 @@ button { font-family: inherit; }
 .build-btn.unaffordable:hover { transform: none; }
 .build-btn.attention { border-color: rgba(255, 110, 130, 0.8); animation: attention 1.15s ease-in-out infinite; }
 .hotkey {
-  position: absolute; top: 3px; left: 3px; min-width: 12px; height: 12px; padding: 0 2px;
+  position: absolute; top: 3px; left: 3px; min-width: 13px; height: 13px; padding: 0 2px;
   border-radius: 3px; background: rgba(3, 9, 22, 0.84); border: 1px solid rgba(130, 185, 255, 0.32);
-  font-size: 7px; font-weight: 800; line-height: 10px; text-align: center; color: #a9d9ff;
+  font-size: 8px; font-weight: 800; line-height: 11px; text-align: center; color: #a9d9ff;
 }
-.build-icon { width: 24px; height: 24px; margin-top: 3px; display: block; flex-shrink: 0; }
-.build-name { min-height: 15px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 7.5px; font-weight: 700; line-height: 1.08; letter-spacing: -0.05px; color: #e0eeff; }
-.build-cost { margin-top: auto; display: flex; align-items: center; gap: 3px; font-size: 9.5px; font-weight: 800; line-height: 1; color: var(--gold); padding-bottom: 0; }
-.build-cost::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff8c8, #ffc44d 55%, #c46a18); box-shadow: 0 0 5px rgba(255, 190, 80, 0.8); }
+.build-icon { width: 28px; height: 28px; margin-top: 3px; display: block; flex-shrink: 0; }
+.build-name { min-height: 17px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 8.6px; font-weight: 700; line-height: 1.08; letter-spacing: -0.05px; color: #e0eeff; }
+.build-cost { margin-top: auto; display: flex; align-items: center; gap: 3px; font-size: 11px; font-weight: 800; line-height: 1; color: var(--gold); padding-bottom: 0; }
+.build-cost::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #fff8c8, #ffc44d 55%, #c46a18); box-shadow: 0 0 5px rgba(255, 190, 80, 0.8); }
 
 .bridge-panel {
   min-width: 0; cursor: pointer; border-radius: 10px;
@@ -1018,6 +1023,19 @@ button { font-family: inherit; }
   .enemy-card .priest-hpbar { width: 62px; }
   .enemy-card { max-width: 150px; }
 }
+/* Компактный док: увеличенные карточки всё ещё помещаются в одну строку */
+@media (max-width: 980px) {
+  .dock-panel { padding: 4px 5px 5px; }
+  .build-panel { --build-col: 58px; }
+  .build-btn { height: 72px; }
+  .build-icon { width: 25px; height: 25px; }
+  .build-name { font-size: 8px; min-height: 16px; }
+  .build-cost { font-size: 10.5px; }
+  .piece-current { width: 78px; height: 48px; }
+  .piece-current canvas { width: 78px; height: 48px; }
+  .piece-next-wrap { display: none; }
+  .map-slot { width: 118px; height: 88px; }
+}
 /* Компактный режим для небольших экранов: верхняя панель и док держатся одной строкой */
 @media (max-width: 900px) {
   .priest-statuses { gap: 5px; }
@@ -1033,11 +1051,11 @@ button { font-family: inherit; }
   .enemy-card .priest-hpbar { width: 54px; }
   .enemy-card .priest-name { max-width: 86px; font-size: 6.5px; }
   .dock-panel { padding: 4px 5px 5px; }
-  .build-panel { --build-col: 50px; }
-  .build-btn { height: 63px; }
-  .build-icon { width: 22px; height: 22px; }
-  .build-name { font-size: 7px; min-height: 14px; }
-  .build-cost { font-size: 9px; }
+  .build-panel { --build-col: 58px; }
+  .build-btn { height: 72px; }
+  .build-icon { width: 25px; height: 25px; }
+  .build-name { font-size: 8px; min-height: 16px; }
+  .build-cost { font-size: 10.5px; }
   .piece-current { width: 78px; height: 48px; }
   .piece-current canvas { width: 78px; height: 48px; }
   .piece-next-wrap { display: none; }
@@ -1053,11 +1071,11 @@ button { font-family: inherit; }
   .help-grid { grid-template-columns: 1fr; }
   .result-stats { grid-template-columns: repeat(2, 1fr); }
   .modal-card { padding: 20px 16px 18px; }
-  .build-panel { --build-col: 46px; --build-gap: 2px; }
-  .build-btn { height: 62px; }
-  .build-icon { width: 21px; height: 21px; }
-  .build-name { font-size: 6.8px; min-height: 14px; }
-  .build-cost { font-size: 8.5px; }
+  .build-panel { --build-col: 53px; --build-gap: 2px; }
+  .build-btn { height: 71px; }
+  .build-icon { width: 24px; height: 24px; }
+  .build-name { font-size: 7.8px; min-height: 15px; }
+  .build-cost { font-size: 9.8px; }
   .piece-current { width: 68px; height: 48px; }
   .piece-current canvas { width: 68px; height: 48px; }
   .dock-btn { min-width: 78px; font-size: 8.5px; padding: 3px 5px; }
@@ -1100,11 +1118,11 @@ button { font-family: inherit; }
   .panel-tip { display: none; }
   .hint-panel { display: none !important; }
   .map-slot { width: 92px; height: 68px; }
-  .build-panel { --build-col: 45px; --build-gap: 2px; }
-  .build-btn { height: 59px; padding: 2px 1px; }
-  .build-icon { width: 21px; height: 21px; margin-top: 2px; }
-  .build-name { font-size: 6.5px; min-height: 12px; }
-  .build-cost { font-size: 8px; }
+  .build-panel { --build-col: 52px; --build-gap: 2px; }
+  .build-btn { height: 68px; padding: 2px 1px; }
+  .build-icon { width: 24px; height: 24px; margin-top: 2px; }
+  .build-name { font-size: 7.5px; min-height: 14px; }
+  .build-cost { font-size: 9.2px; }
   .elem-tab { font-size: 6.5px; padding: 2px 1px; gap: 2px; letter-spacing: 0.05px; }
   .piece-current { width: 62px; height: 44px; }
   .piece-current canvas { width: 62px; height: 44px; }
@@ -1193,9 +1211,11 @@ button { font-family: inherit; }
   .touch-confirm .tc-glyph { font-size: 15px; margin-bottom: 1px; }
   #dock { padding-right: 150px; }
   .map-slot { width: 76px; height: 58px; }
-  .build-panel { --build-col: 42px; --build-gap: 2px; }
-  .build-btn { height: 56px; }
-  .build-icon { width: 19px; height: 19px; }
+  .build-panel { --build-col: 44px; --build-gap: 2px; }
+  .build-btn { height: 62px; }
+  .build-icon { width: 21px; height: 21px; }
+  .build-name { font-size: 6.8px; min-height: 13px; }
+  .build-cost { font-size: 8.6px; }
   .piece-current { display: none; }
   .bridge-content { gap: 3px; }
   .dock-btn { min-width: 58px; }
@@ -1475,7 +1495,7 @@ button { font-family: inherit; }
           <p class="pause-note" id="gpuInfo"></p>
         </section>
         <section class="pause-sec">
-          <h4>Звук</h4>
+          <h4>Звук и игровой процесс</h4>
           <div class="sound-row">
             <label for="volRange">Громкость звуков</label>
             <span id="volValue">34%</span>
@@ -1489,9 +1509,12 @@ button { font-family: inherit; }
             <label>Проверка громкости</label>
             <button id="volTest" class="mini-btn" type="button">Проиграть звук</button>
           </div>
-          <p class="pause-note">Графика применяется сразу. Настройки графики и громкости запоминаются для следующих запусков.</p>
+          <p class="pause-note">Графика и туман войны применяются сразу. Настройки графики, звука и тумана войны запоминаются для следующих запусков.</p>
           <div class="bridge-snap-row">
             <button class="gfx-toggle" id="bridgeSnapToggle" type="button" title="Автоматически подбирать и показывать ближайшее допустимое место для элемента моста при касании карты"><span class="tg-check"></span>Автопривязка мостов</button>
+          </div>
+          <div class="fog-option-row">
+            <button class="gfx-toggle" id="fogToggle" type="button" title="Включить или выключить туман войны в текущей партии. Юниты и постройки открывают обзор вокруг себя, а разведанные земли остаются в памяти карты"><span class="tg-check"></span>Туман войны</button>
           </div>
         </section>
       </div>
@@ -1641,6 +1664,10 @@ button { font-family: inherit; }
         </section>
         <section class="title-block" id="titleRulesBlock">
           <div class="title-rules-toggles">
+            <button class="rule-toggle" id="titleFog" aria-pressed="true" type="button">
+              <span class="rule-check"></span>
+              <span><b>Туман войны</b><small>Неразведанная часть архипелага скрыта. Ваши юниты и постройки открывают обзор вокруг себя; разведанные земли остаются в памяти карты, но вражеские юниты вне обзора не видны.</small></span>
+            </button>
             <button class="rule-toggle" id="titleBridgeRule" aria-pressed="true" type="button">
               <span class="rule-check"></span>
               <span><b>Лимит мостов: 6 тайлов от острова</b><small>Выключите — мосты можно вести сколь угодно далеко от острова. Генератор карт всегда строит острова связными под правило 6 тайлов.</small></span>
@@ -1695,14 +1722,22 @@ button { font-family: inherit; }
               <option value="hard">Агрессивная</option>
             </select>
           </label>
+          <label>Форма карты
+            <select id="mpLayout">
+              <option value="islands">Архипелаг</option>
+              <option value="continents">Континенты</option>
+              <option value="single">Единый остров</option>
+              <option value="bay">Заводь с островом</option>
+            </select>
+          </label>
           <label>Число островов
             <input id="mpIslandCount" type="number" min="2" max="18" step="1" value="6">
           </label>
           <label>Мин. размер острова
-            <input id="mpIslandMin" type="number" min="5" max="12" step="1" value="6">
+            <input id="mpIslandMin" type="number" min="5" max="16" step="1" value="6">
           </label>
           <label>Макс. размер острова
-            <input id="mpIslandMax" type="number" min="5" max="12" step="1" value="10">
+            <input id="mpIslandMax" type="number" min="5" max="16" step="1" value="10">
           </label>
           <label>Ваш цвет (хост)
             <select id="mpHostColor"></select>
@@ -1712,6 +1747,7 @@ button { font-family: inherit; }
           </label>
         </div>
         <label class="mp-bridge-check"><input id="mpBridgeLimit" type="checkbox" checked> Лимит мостов 6 тайлов от острова</label>
+        <label class="mp-bridge-check"><input id="mpFog" type="checkbox" checked> Туман войны (юниты и постройки открывают обзор)</label>
       </div>
       <p class="pause-note">Стартовые стихии берутся с титульного экрана. Соединение P2P через интернет (STUN + TURN-ретранслятор), без своего сервера.</p>
       <div class="mp-actions">
@@ -1768,7 +1804,8 @@ button { font-family: inherit; }
             <li>Скейтер быстр, но хрупок; Краб регенерирует вне боя; Балф медленный, но бронированный (35% сопротивления). Если транспортник с Жрецом погибает, Жрец падает и снова оглушён на 20 секунд.</li>
             <li>Мосты: фигуры из 3–4 клеток, только над бездной вплотную к острову или мосту, 10 энергии за клетку. По умолчанию — не дальше 6 тайлов от острова, иначе обрушение через 2,5 секунды. На титульном экране правило можно <b>отключить</b> — тогда мост можно вести сколь угодно далеко.</li>
             <li>На <b>своих мостах</b> можно строить постройки и башни прямо в воздухе (кроме Генератора и Аванпоста) — если мост соединён с Алтарём или Аванпостом. Юниты по такому мосту проходят; если клетка моста обрушится, постройка на ней погибнет.</li>
-            <li><b>Титульный экран:</b> перед боем выбираются размер карты (малая 40×30 — как в классике, средняя 75×36 — в 2,25 раза больше и вытянута по горизонтали, большая 90×45 — ещё в 1,5 раза больше средней; на большой карте до трёх биомов, на средней — до двух), <b>минимальный и максимальный размер генерируемых островов</b> (ползунки 5–12 клеток: каждый остров получает размер случайно в этом диапазоне, домашние — не меньше 6×6, а размер ограничивается ячейкой карты), <b>число островов</b> (ползунок: сколько всего островов сгенерировать — домашние базы + нейтральные; ограничено числом ячеек карты и числом фракций), число противников (1–4), <b>сложность ИИ</b> (Спокойная — ИИ медленно развивается, не лезет на вашу базу и не охотится за вашим Жрецом; Обычная — прежний ИИ; Агрессивная — быстрее думает, строит больше пушек и раньше тянется к вашей базе), <b>креативный режим</b> (все стихии открыты с начала, энергия и мосты бесплатны, лимита построек нет, противники не атакуют — удобно посмотреть все постройки и технологии), цвет вашего Ордена (всегда вручную, любой из шести) и <b>отдельный цвет для каждого противника</b> (или переключатель «Случайные цвета противников» — тогда при старте каждый ИИ получает случайную палитру, не совпадающую с вашей), <b>стартовые стихии</b> — отдельно для себя и для каждого противника (Солнце открыто всегда, Ветер/Дождь/Гром можно включить или выключить), а также правило лимита мостов. Карта и острова каждый раз генерируются заново; кнопка «В главное меню» в меню (P / F10 / Esc или «Меню» вверху) и «Настройки старта» после матча возвращают к выбору. Кнопка <b>«Сетевая игра»</b> на титульном экране запускает P2P-матч через интернет (WebRTC, без сервера): хост создаёт код, гость вставляет его и присылает обратно код ответа. Есть режимы <b>«Игрок против игрока»</b> (1 на 1) и <b>«Кооператив»</b> (гость управляет стороной хоста вместе с ним против ИИ). Там же в меню — настройки графики (качество, разрешение, облачность фона, светлячки, облака, обломки, свечение) и громкость звуков.</li>
+            <li><b>Титульный экран:</b> перед боем выбираются размер карты (малая 40×30 — как в классике, средняя 75×36 — в 2,25 раза больше и вытянута по горизонтали, большая 90×45 — ещё в 1,5 раза больше средней; на большой карте до трёх биомов, на средней — до двух), <b>минимальный и максимальный размер генерируемых островов</b> (ползунки 5–16 клеток: каждый остров получает размер случайно в этом диапазоне, домашние — не меньше 6×6, а размер ограничивается ячейкой карты), <b>число островов</b> (ползунок: сколько всего островов сгенерировать — домашние базы + нейтральные; ограничено числом ячеек карты и числом фракций), число противников (1–4), <b>сложность ИИ</b> (Спокойная — ИИ медленно развивается, не лезет на вашу базу и не охотится за вашим Жрецом; Обычная — прежний ИИ; Агрессивная — быстрее думает, строит больше пушек и раньше тянется к вашей базе), <b>креативный режим</b> (все стихии открыты с начала, энергия и мосты бесплатны, лимита построек нет, противники не атакуют — удобно посмотреть все постройки и технологии), цвет вашего Ордена (всегда вручную, любой из шести) и <b>отдельный цвет для каждого противника</b> (или переключатель «Случайные цвета противников» — тогда при старте каждый ИИ получает случайную палитру, не совпадающую с вашей), <b>стартовые стихии</b> — отдельно для себя и для каждого противника (Солнце открыто всегда, Ветер/Дождь/Гром можно включить или выключить), а также правило лимита мостов. Карта и острова каждый раз генерируются заново; кнопка «В главное меню» в меню (P / F10 / Esc или «Меню» вверху) и «Настройки старта» после матча возвращают к выбору. Кнопка <b>«Сетевая игра»</b> на титульном экране запускает P2P-матч через интернет (WebRTC, без сервера): хост создаёт код, гость вставляет его и присылает обратно код ответа. Есть режимы <b>«Игрок против игрока»</b> (1 на 1) и <b>«Кооператив»</b> (гость управляет стороной хоста вместе с ним против ИИ). В окне сетевой игры хост настраивает размер и форму карты, число и размеры островов, цвета, лимит мостов и <b>туман войны</b> (включён/выключен); там же в меню — настройки графики (качество, разрешение, облачность фона, светлячки, облака, обломки, свечение), громкость звуков и переключатель тумана войны.</li>
+            <li><b>Туман войны</b> включается и выключается на титульном экране, в меню паузы и в окне сетевой игры. Неразведанные земли скрыты; каждый ваш юнит и постройка открывают обзор вокруг себя (у быстрых и воздушных разведчиков он больше, у тяжёлых сборщиков и стен — меньше), а уже разведанная территория остаётся на карте в полумраке. Вражеские юниты видны только в текущем обзоре, вражеские постройки и мосты остаются в памяти карты, но без подробностей; миникарта и подсказки подчиняются тому же туману. ИИ по-прежнему видит всю карту.</li>
             <li>В FFA на нейтральных островах и базах врагов можно строить свои Аванпосты; все чужие фракции — враги, но и ИИ воюют друг с другом. Цвета фракций на карте и в HUD совпадают с выбранными на титульном экране; у каждого противника — своя раскраска и своё имя (Багровые, Изумрудные, Янтарные и т. д.).</li>
             <li><b>Генератор карт</b> учитывает правило 6 тайлов: раскладка островов подбирается так, чтобы каждый остров можно было соединить с остальными реально строящимися мостами из фигур, не нарушая лимит «6 тайлов от острова» (даже если в партии это правило отключено).</li>
           </ul>
@@ -2524,6 +2561,13 @@ const BASE_LIMIT = 12;
 const OUTPOST_LIMIT_BONUS = 6;
 const STOLEN_CRYSTAL_REWARD = 60;
 
+// Туман войны: логика видимости считается по клеткам, а мягкая картинка — в уменьшенном
+// буфере (1 пиксель = 1/FOG_SCALE мировых пикселей), который затем растягивается на карту.
+const FOG_SCALE = 0.3;
+const FOG_UPDATE_MS = 90;
+const FOG_UNKNOWN_ALPHA = 1;
+const FOG_MEMORY_ERASE = 0.48;
+
 const BUILD_ORDER = ROSTER.sun.slice();
 const BUILDABLE_KINDS = Array.from(PLACEABLE_KINDS);
 
@@ -2531,65 +2575,65 @@ function isWallKind(kind) { return WALL_KINDS.has(kind); }
 
 const UNIT_SPECS = {
   golem: {
-    name: 'Голем', element: 'sun', kind: 'transport', domain: 'ground', hp: 95, speed: 74, radius: 9,
+    name: 'Голем', element: 'sun', kind: 'transport', domain: 'ground', hp: 95, speed: 74, radius: 9, visionTiles: 7,
     pickupRange: 1.65 * TILE, desc: 'Базовый наземный транспортник: кристаллы и пленные Жрецы.'
   },
   skater: {
-    name: 'Парусный скейтер', element: 'wind', kind: 'transport', domain: 'ground', hp: 82, speed: 74 * 1.6, radius: 9,
+    name: 'Парусный скейтер', element: 'wind', kind: 'transport', domain: 'ground', hp: 82, speed: 74 * 1.6, radius: 9, visionTiles: 8,
     pickupRange: 1.65 * TILE, desc: 'Очень быстрый, но хрупкий наземный транспортник.'
   },
   crab: {
-    name: 'Кристальный краб', element: 'rain', kind: 'transport', domain: 'ground', hp: 150, speed: 84, radius: 10,
+    name: 'Кристальный краб', element: 'rain', kind: 'transport', domain: 'ground', hp: 150, speed: 84, radius: 10, visionTiles: 7,
     pickupRange: 1.65 * TILE, regen: 4, regenDelay: 4, desc: 'Средняя скорость, медленная регенерация вне боя.'
   },
   bulf: {
-    name: 'Балф', element: 'thunder', kind: 'transport', domain: 'ground', hp: 330, speed: 74 * 0.7, radius: 12,
+    name: 'Балф', element: 'thunder', kind: 'transport', domain: 'ground', hp: 330, speed: 74 * 0.7, radius: 12, visionTiles: 6,
     pickupRange: 1.65 * TILE, armor: 0.35, desc: 'Медленный бронированный бык с огромным запасом HP.'
   },
   air_balloon: {
-    name: 'Воздушный шар', element: 'sun', kind: 'transport', domain: 'air', hp: 110, speed: 48, radius: 11,
+    name: 'Воздушный шар', element: 'sun', kind: 'transport', domain: 'air', hp: 110, speed: 48, radius: 11, visionTiles: 9,
     pickupRange: 1.3 * TILE, desc: 'Медленный летающий транспортник, игнорирует бездну.'
   },
   airship: {
-    name: 'Дирижабль', element: 'wind', kind: 'transport', domain: 'air', hp: 130, speed: 84, radius: 12,
+    name: 'Дирижабль', element: 'wind', kind: 'transport', domain: 'air', hp: 130, speed: 84, radius: 12, visionTiles: 10,
     pickupRange: 1.3 * TILE, desc: 'Быстрый воздушный транспортник.'
   },
-  priest: { name: 'Высший Жрец', element: 'sun', kind: 'priest', domain: 'ground', hp: 240, speed: 64, radius: 9, desc: 'Чинит здания, будит Обелиски, проводит ритуалы.' },
+  priest: { name: 'Высший Жрец', element: 'sun', kind: 'priest', domain: 'ground', hp: 240, speed: 64, radius: 9, visionTiles: 8, desc: 'Чинит здания, будит Обелиски, проводит ритуалы.' },
   whirligig: {
-    name: 'Вертушка', element: 'sun', kind: 'autonomous', domain: 'air', hp: 70, speed: 94, radius: 8,
+    name: 'Вертушка', element: 'sun', kind: 'autonomous', domain: 'air', hp: 70, speed: 94, radius: 8, visionTiles: 7,
     damage: 10, attackInterval: 0.55, attackRange: 1.7 * TILE, desc: 'Автономный дрон Базы вертушек.'
   },
   manowar: {
-    name: 'Медуза', element: 'rain', kind: 'autonomous', domain: 'air', hp: 130, speed: 34, radius: 10,
+    name: 'Медуза', element: 'rain', kind: 'autonomous', domain: 'air', hp: 130, speed: 34, radius: 10, visionTiles: 8,
     damage: 18, attackInterval: 0.9, attackRange: 6 * TILE, regen: 9, regenDelay: 1.2, desc: 'Левитирующая медуза Бассейна медуз.'
   },
   basalt_crawler: {
-    name: 'Базальтовый краулер', element: 'earth', kind: 'transport', domain: 'ground', hp: 600, speed: 74 * 0.7, radius: 13,
+    name: 'Базальтовый краулер', element: 'earth', kind: 'transport', domain: 'ground', hp: 600, speed: 74 * 0.7, radius: 13, visionTiles: 6,
     pickupRange: 1.65 * TILE, immunePush: true, immunePools: true, desc: 'Тяжёлый сборщик: не отбрасывается ветром и не боится кислоты/лавы.'
   },
   astral_ray: {
-    name: 'Астральный луч', element: 'void', kind: 'transport', domain: 'air', hp: 90, speed: 74 * 1.4, radius: 10,
+    name: 'Астральный луч', element: 'void', kind: 'transport', domain: 'air', hp: 90, speed: 74 * 1.4, radius: 10, visionTiles: 10,
     pickupRange: 1.3 * TILE, stealth: true, desc: 'Летающий сборщик; без груза невидим для вражеских турелей.'
   },
   snow_crawler: {
-    name: 'Снежный краулер', element: 'ice', kind: 'transport', domain: 'ground', hp: 75, speed: 74 * 1.3, radius: 9,
+    name: 'Снежный краулер', element: 'ice', kind: 'transport', domain: 'ground', hp: 75, speed: 74 * 1.3, radius: 9, visionTiles: 8,
     pickupRange: 1.65 * TILE, iceFast: true, stasis: true, desc: 'Быстрый сборщик; на Ice Bridge ещё быстрее, при смертельном ударе впадает в стазис.'
   },
   gargoyle: {
-    name: 'Гаргулья', element: 'earth', kind: 'autonomous', domain: 'air', hp: 220, speed: 74 * 0.8, radius: 11,
+    name: 'Гаргулья', element: 'earth', kind: 'autonomous', domain: 'air', hp: 220, speed: 74 * 0.8, radius: 11, visionTiles: 8,
     damage: 55, attackInterval: 2.2, attackRange: 1.1 * TILE, deathBomb: 150, desc: 'Автономный летающий боец Гнезда гаргулий.'
   },
   phantom: {
-    name: 'Фантом', element: 'void', kind: 'autonomous', domain: 'air', hp: 85, speed: 74 * 1.3, radius: 8,
+    name: 'Фантом', element: 'void', kind: 'autonomous', domain: 'air', hp: 85, speed: 74 * 1.3, radius: 8, visionTiles: 8,
     damage: 10, attackInterval: 1, attackRange: 16, disableMs: 8000, desc: 'Фантом Шпиля Фантомов: отключает вражеские пушки на 8 с.'
   },
   ice_falcon: {
-    name: 'Ледяной сокол', element: 'ice', kind: 'autonomous', domain: 'air', hp: 65, speed: 74 * 1.6, radius: 8,
+    name: 'Ледяной сокол', element: 'ice', kind: 'autonomous', domain: 'air', hp: 65, speed: 74 * 1.6, radius: 8, visionTiles: 8,
     damage: 25, attackInterval: 1.8, attackRange: 1.1 * TILE, freezeMs: 6000, desc: 'Сокол Морозного гнезда: охотится только на вражеских сборщиков и замораживает их.'
   },
   // Устаревшие виды (для совместимости со старым кодом отрисовки, в игре не используются).
-  harvester: { name: 'Сборщик', element: 'sun', kind: 'transport', domain: 'ground', hp: 95, speed: 74, radius: 9, pickupRange: 1.65 * TILE, legacy: true, desc: '' },
-  transport: { name: 'Транспортник', element: 'sun', kind: 'transport', domain: 'ground', hp: 140, speed: 64, radius: 11, pickupRange: 1.65 * TILE, legacy: true, desc: '' }
+  harvester: { name: 'Сборщик', element: 'sun', kind: 'transport', domain: 'ground', hp: 95, speed: 74, radius: 9, visionTiles: 7, pickupRange: 1.65 * TILE, legacy: true, desc: '' },
+  transport: { name: 'Транспортник', element: 'sun', kind: 'transport', domain: 'ground', hp: 140, speed: 64, radius: 11, visionTiles: 7, pickupRange: 1.65 * TILE, legacy: true, desc: '' }
 };
 
 /* ============================================================================
@@ -7249,8 +7293,21 @@ class Game {
     this.mpGuestIceBridge = null;
     this.pendingGuestChoice = false;
     this._mpFromGuest = false;
-    this.options = { size: 'small', playerColor: 'azure', enemyColors: ['crimson', 'emerald', 'amber', 'violet'], enemies: 1, randomColors: false, bridgeLimit: true, difficulty: 'normal', creative: false };
+    this.options = { size: 'small', playerColor: 'azure', enemyColors: ['crimson', 'emerald', 'amber', 'violet'], enemies: 1, randomColors: false, bridgeLimit: true, difficulty: 'normal', creative: false, fog: true };
     this.bridgeLimitEnabled = true;
+    this.fogEnabled = true;
+    this.fogSeen = null;
+    this.fogVisible = null;
+    this.fogSeenCanvas = null;
+    this.fogSeenCtx = null;
+    this.fogOverlayCanvas = null;
+    this.fogOverlayCtx = null;
+    this.fogTextureCanvas = null;
+    this.fogPattern = null;
+    this._fogW = 0;
+    this._fogH = 0;
+    this._fogSources = [];
+    this._fogTimer = 0;
     this.paused = false;
     this.speed = 1;
     this.gameOver = false;
@@ -7333,6 +7390,7 @@ class Game {
     const startEnemies = chosenEnemies.map(c => pickStartExtra(c));
     const diffKey = (typeof opts.difficulty === 'string' && AI_DIFFICULTIES[opts.difficulty]) ? opts.difficulty : 'normal';
     const creative = opts.creative === true;
+    const fogEnabled = opts.fog !== false;
     const islandMin = clamp(Math.round(Number(opts.islandMin) || 6), 5, 16);
     const islandMax = clamp(Math.round(Number(opts.islandMax) || 12), islandMin, 16);
     const islandCount = Math.max(0, Math.round(Number(opts.islandCount) || 0));
@@ -7341,13 +7399,14 @@ class Game {
       size: size.key, playerColor: fx.playerColor, enemyColors: fx.enemyColors.slice(),
       enemies: fx.aiKeys.length, bridgeLimit: creative ? false : (opts.bridgeLimit !== false),
       randomColors: opts.randomColors === true,
-      difficulty: diffKey, creative, islandMin, islandMax, islandCount, layout,
+      difficulty: diffKey, creative, islandMin, islandMax, islandCount, layout, fog: fogEnabled,
       startElements: { player: startPlayer.slice(), enemies: startEnemies.map(a => a.slice()) }
     };
     this.options = finalOpts;
     this.aiFactions = fx.aiKeys.slice();
     this.creative = creative;
     this.bridgeLimitEnabled = finalOpts.bridgeLimit;
+    this.fogEnabled = fogEnabled;
 
     // Размеры карты (общие для рендера, ИИ и поиска пути) и сама карта.
     COLS = size.cols; ROWS = size.rows; MAP_W = COLS * TILE; MAP_H = ROWS * TILE;
@@ -7464,7 +7523,243 @@ class Game {
     this.ai = this.ais[0] || null;
     this.bridgeSystem.recomputeSupport();
     this.refreshArcLinks();
+    this._setupFog();
+    this.refreshFog(true);
     return s;
+  }
+
+  /* ==========================================================================
+     ТУМАН ВОЙНЫ
+     Обзор открывают живые юниты и постройки игрока (в сетевой игре локальный
+     «игрок» — это та сторона, которой управляет человек). Неразведанные клетки
+     скрыты полностью, разведанные остаются в памяти карты, а вражеские юниты
+     видны только пока попадают в текущий обзор.
+     ========================================================================== */
+  visionTilesForUnit(kind) {
+    const spec = UNIT_SPECS[kind];
+    return (spec && spec.visionTiles) ? spec.visionTiles : 7;
+  }
+
+  visionTilesForBuilding(kind) {
+    const spec = BUILD_SPECS[kind];
+    if (!spec) return 5;
+    if (typeof spec.visionTiles === 'number') return spec.visionTiles;
+    if (kind === 'altar') return 10;
+    if (kind === 'outpost') return 8;
+    if (spec.rangeTiles) return clamp(spec.rangeTiles + 1, 6, 10);
+    if (spec.generator || kind === 'geo_obelisk' || kind === 'void_rift' || kind === 'cryo_spire') return 5;
+    if (spec.summoner) return 6;
+    if (spec.wall) return 4;
+    return 5;
+  }
+
+  _setupFog() {
+    const map = this.map;
+    const cols = map ? map.cols : 1, rows = map ? map.rows : 1;
+    this.fogSeen = new Uint8Array(cols * rows);
+    this.fogVisible = new Uint8Array(cols * rows);
+    this._fogW = Math.max(1, Math.ceil(MAP_W * FOG_SCALE));
+    this._fogH = Math.max(1, Math.ceil(MAP_H * FOG_SCALE));
+    this.fogSeenCanvas = document.createElement('canvas');
+    this.fogSeenCanvas.width = this._fogW; this.fogSeenCanvas.height = this._fogH;
+    this.fogSeenCtx = this.fogSeenCanvas.getContext('2d');
+    this.fogOverlayCanvas = document.createElement('canvas');
+    this.fogOverlayCanvas.width = this._fogW; this.fogOverlayCanvas.height = this._fogH;
+    this.fogOverlayCtx = this.fogOverlayCanvas.getContext('2d');
+    // Лёгкая неоднородность тумана: облачные сгустки на всю карту без тайлинга.
+    // Непрозрачная основа не пропускает звёзды/облака фона (иначе сквозь туман
+    // проступали бы полосы фонового неба), а мягкие пятна дают глубину.
+    const fc = document.createElement('canvas');
+    fc.width = this._fogW; fc.height = this._fogH;
+    const fxc = fc.getContext('2d');
+    fxc.fillStyle = 'rgba(5, 10, 22, 1)';
+    fxc.fillRect(0, 0, this._fogW, this._fogH);
+    const seed = (this.seed >>> 0) || 1;
+    const blobN = Math.min(240, Math.max(70, Math.round(this._fogW * this._fogH / 2200)));
+    for (let i = 0; i < blobN; i++) {
+      const x = hash2(i, seed & 1023, 11) * this._fogW;
+      const y = hash2(i, seed & 1023, 23) * this._fogH;
+      const rr = 8 + hash2(i, seed & 1023, 37) * 26;
+      const light = hash2(i, seed & 1023, 53) > 0.48;
+      const g = fxc.createRadialGradient(x, y, 0, x, y, rr);
+      g.addColorStop(0, light ? 'rgba(34, 56, 98, 0.05)' : 'rgba(0, 0, 0, 0.07)');
+      g.addColorStop(0.6, light ? 'rgba(30, 50, 88, 0.02)' : 'rgba(0, 0, 0, 0.03)');
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      fxc.fillStyle = g;
+      fxc.fillRect(x - rr, y - rr, rr * 2, rr * 2);
+    }
+    this.fogTextureCanvas = fc;
+    this.fogPattern = null;
+    this._fogSources = [];
+    this._fogSig = '';
+    this._fogTimer = 0;
+    this._fogReady = true;
+  }
+
+  collectVisionSources() {
+    const out = [];
+    if (!this.fogEnabled) return out;
+    for (const u of this.units) {
+      if (!u || !u.alive || u.carriedBy || u.sacrificed || u.falling) continue;
+      if (u.faction !== 'player') continue;
+      const r = this.visionTilesForUnit(u.kind) * TILE;
+      out.push({ x: u.x, y: u.y, r });
+    }
+    for (const b of this.buildings) {
+      if (!b || !b.alive || b.faction !== 'player') continue;
+      const r = this.visionTilesForBuilding(b.kind) * TILE;
+      out.push({ x: b.x, y: b.y, r });
+    }
+    return out;
+  }
+
+  refreshFog(force = false) {
+    if (!this._fogReady || !this.fogSeen || !this.fogSeenCtx) return;
+    const map = this.map, cols = map.cols, rows = map.rows;
+    const sources = this.collectVisionSources();
+    this._fogSources = sources;
+    if (!this.fogEnabled) {
+      if (force && this.fogVisible) this.fogVisible.fill(0);
+      this._fogSig = '';
+      return;
+    }
+    // Если обзор не двигался с прошлого обновления, перерисовывать буферы незачем.
+    let sig = '';
+    for (let i = 0; i < sources.length; i++) {
+      const s = sources[i];
+      sig += Math.round(s.x) + ',' + Math.round(s.y) + ',' + s.r + ';';
+    }
+    if (!force && sig === this._fogSig) return;
+    this._fogSig = sig;
+    const vis = this.fogVisible, seen = this.fogSeen;
+    vis.fill(0);
+    for (let si = 0; si < sources.length; si++) {
+      const s = sources[si];
+      const r = s.r, r2 = r * r;
+      const tx0 = clamp(Math.floor((s.x - r) / TILE), 0, cols - 1);
+      const tx1 = clamp(Math.floor((s.x + r) / TILE), 0, cols - 1);
+      const ty0 = clamp(Math.floor((s.y - r) / TILE), 0, rows - 1);
+      const ty1 = clamp(Math.floor((s.y + r) / TILE), 0, rows - 1);
+      for (let ty = ty0; ty <= ty1; ty++) {
+        const cy = (ty + 0.5) * TILE - s.y;
+        const row = ty * cols;
+        for (let tx = tx0; tx <= tx1; tx++) {
+          const cx = (tx + 0.5) * TILE - s.x;
+          if (cx * cx + cy * cy <= r2) {
+            const idx = row + tx;
+            if (!vis[idx]) vis[idx] = 1;
+            if (!seen[idx]) seen[idx] = 1;
+          }
+        }
+      }
+    }
+    this._drawFogCanvases(sources);
+  }
+
+  _drawFogCanvases(sources) {
+    const fw = this._fogW, fh = this._fogH, sc = FOG_SCALE;
+    if (!fw || !fh || !this.fogSeenCtx || !this.fogOverlayCtx) return;
+    // 1. Накопитель разведанных земель: белые мягкие круги только добавляются, поэтому
+    //    память карты сохраняется, даже когда юнит уходит.
+    const sctx = this.fogSeenCtx;
+    sctx.save();
+    sctx.globalCompositeOperation = 'source-over';
+    sctx.imageSmoothingEnabled = true;
+    for (let i = 0; i < sources.length; i++) {
+      const s = sources[i];
+      const x = s.x * sc, y = s.y * sc, r = s.r * sc;
+      if (r <= 0.5) continue;
+      const g = sctx.createRadialGradient(x, y, r * 0.86, x, y, r);
+      g.addColorStop(0, 'rgba(255,255,255,1)');
+      g.addColorStop(0.72, 'rgba(255,255,255,0.92)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      sctx.fillStyle = g;
+      sctx.beginPath(); sctx.arc(x, y, r, 0, TAU); sctx.fill();
+    }
+    sctx.restore();
+
+    // 2. Итоговая пелена: тёмная заливка -> стираем память (остаётся полумрак) ->
+    //    полностью стираем текущий обзор с мягкой кромкой.
+    const ctx = this.fogOverlayCtx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.clearRect(0, 0, fw, fh);
+    if (this.fogTextureCanvas) ctx.drawImage(this.fogTextureCanvas, 0, 0);
+    else {
+      ctx.fillStyle = 'rgba(5, 10, 22, ' + FOG_UNKNOWN_ALPHA + ')';
+      ctx.fillRect(0, 0, fw, fh);
+    }
+    ctx.globalCompositeOperation = 'destination-out';
+    ctx.globalAlpha = FOG_MEMORY_ERASE;
+    ctx.drawImage(this.fogSeenCanvas, 0, 0);
+    ctx.globalAlpha = 1;
+    if (this.fogEnabled) {
+      for (let i = 0; i < sources.length; i++) {
+        const s = sources[i];
+        const x = s.x * sc, y = s.y * sc, r = s.r * sc;
+        if (r <= 0.5) continue;
+        const g = ctx.createRadialGradient(x, y, r * 0.55, x, y, r);
+        g.addColorStop(0, 'rgba(255,255,255,1)');
+        g.addColorStop(0.55, 'rgba(255,255,255,1)');
+        g.addColorStop(0.78, 'rgba(255,255,255,0.72)');
+        g.addColorStop(0.92, 'rgba(255,255,255,0.30)');
+        g.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = g;
+        ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+      }
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+  }
+
+  updateFog(dtMs) {
+    if (!this.fogEnabled || !this._fogReady) return;
+    this._fogTimer += dtMs;
+    if (this._fogTimer < FOG_UPDATE_MS) return;
+    this._fogTimer = 0;
+    this.refreshFog();
+  }
+
+  /** Включить/выключить туман войны в текущей партии. */
+  setFogEnabled(enabled) {
+    this.fogEnabled = !!enabled;
+    if (this.options) this.options.fog = this.fogEnabled;
+    if (this.fogVisible) this.fogVisible.fill(0);
+    if (this.fogEnabled && !this._fogReady) this._setupFog();
+    this.refreshFog(true);
+  }
+
+  /** Рисуется ли туман в данный момент (на титульном экране фон всегда открыт). */
+  fogDrawn() {
+    return !!(this.fogEnabled && this._fogReady && !(this.ui && this.ui.titleOpen));
+  }
+
+  /** Точка в текущем обзоре игрока (по кругам источников, без огрубления до клеток). */
+  fogPointVisible(x, y) {
+    if (!this.fogEnabled) return true;
+    const sources = this._fogSources;
+    if (!sources || !sources.length) return false;
+    for (let i = 0; i < sources.length; i++) {
+      const s = sources[i];
+      const dx = x - s.x, dy = y - s.y;
+      if (dx * dx + dy * dy <= s.r * s.r) return true;
+    }
+    return false;
+  }
+
+  fogTileVisible(tx, ty) {
+    if (!this.fogEnabled) return true;
+    if (!this.fogVisible || !this.map || !this.map.inBounds(tx, ty)) return false;
+    return !!this.fogVisible[ty * this.map.cols + tx];
+  }
+
+  fogPointExplored(x, y) {
+    if (!this.fogEnabled) return true;
+    if (!this.fogSeen || !this.map) return true;
+    const tx = Math.floor(x / TILE), ty = Math.floor(y / TILE);
+    if (!this.map.inBounds(tx, ty)) return false;
+    return !!this.fogSeen[ty * this.map.cols + tx] || this.fogPointVisible(x, y);
   }
 
   randShape() {
@@ -10631,6 +10926,7 @@ class Game {
     if (!this.gameOver) this.updateAcidPools();
     if (!this.gameOver) this.bridgeSystem.update();
     if (!this.gameOver) this.cleanupEntities();
+    if (!this.gameOver) this.updateFog(dt * 1000);
   }
 
   cleanupEntities() {
@@ -13716,7 +14012,9 @@ class Renderer {
     for (let y = b.y0; y <= b.y1; y++) {
       for (let x = b.x0; x <= b.x1; x++) {
         const bc = map.bridgeCell[map.idx(x, y)];
-        if (map.type[map.idx(x, y)] === BRIDGE && bc) this.drawBridgeTile(ctx, x, y, bc, time, zoom);
+        if (map.type[map.idx(x, y)] !== BRIDGE || !bc) continue;
+        if (game.fogDrawn() && bc.owner !== 'player' && !game.fogPointExplored((x + 0.5) * TILE, (y + 0.5) * TILE)) continue;
+        this.drawBridgeTile(ctx, x, y, bc, time, zoom);
       }
     }
 
@@ -13730,7 +14028,9 @@ class Renderer {
     if (this.drawSiphonLinks) this.drawSiphonLinks(ctx, time, zoom);
 
     for (const orb of game.orbs) {
-      if (orb.active) this.drawOrb(ctx, orb, time);
+      if (!orb.active) continue;
+      if (game.fogDrawn() && orb.owner !== 'player' && !game.fogPointExplored(orb.x, orb.y)) continue;
+      this.drawOrb(ctx, orb, time);
     }
     if (this.drawScrolls) this.drawScrolls(ctx, time);
 
@@ -13738,12 +14038,31 @@ class Renderer {
     if (this.drawDustDevils) this.drawDustDevils(ctx, time, zoom);
     if (this.drawRainShots) this.drawRainShots(ctx, time, zoom);
     this.drawProjectiles(ctx, time, zoom);
-    this.drawPreviews(ctx, time, zoom);
     // Атмосфера биомов: снежинки, падающие листья, угольки, кристальные искры, лепестки.
     if (!this.gfx || this.gfx.motes !== false) this.drawBiomeAmbience(ctx, time, b);
     // Светлячки и пыльца над островами (аддитивные мерцающие огоньки; отключаются в настройках графики)
     if (!this.gfx || this.gfx.motes !== false) this.drawAmbientMotes(ctx, time, b);
     game.effects.drawOverlay(ctx, time, zoom);
+    // Туман войны поверх мира, но под курсором/предпросмотром постройки.
+    this.drawFogOverlay(ctx, b);
+    this.drawPreviews(ctx, time, zoom);
+  }
+
+  /** Мягкая пелена тумана войны поверх мира (рисуется только по видимой области карты). */
+  drawFogOverlay(ctx, b) {
+    const game = this.game;
+    if (!game.fogDrawn() || !game.fogOverlayCanvas) return;
+    const x0 = clamp(b.left, 0, MAP_W), y0 = clamp(b.top, 0, MAP_H);
+    const x1 = clamp(b.right, 0, MAP_W), y1 = clamp(b.bottom, 0, MAP_H);
+    if (!(x1 > x0 && y1 > y0)) return;
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(
+      game.fogOverlayCanvas,
+      x0 * FOG_SCALE, y0 * FOG_SCALE, (x1 - x0) * FOG_SCALE, (y1 - y0) * FOG_SCALE,
+      x0, y0, x1 - x0, y1 - y0
+    );
+    ctx.restore();
   }
 
   drawCliffs(ctx, b) {
@@ -14590,9 +14909,11 @@ class Renderer {
   drawProjectiles(ctx, time, zoom) {
     const game = this.game;
     if (!game.projectiles || !game.projectiles.length) return;
+    const fogOn = game.fogDrawn();
     for (const p of game.projectiles) {
       const progress = clamp((time - p.born) / (p.duration * 1000), 0, 1);
       const pos = game.mortarPosition(p, progress);
+      if (fogOn && p.faction && p.faction !== 'player' && !game.fogPointVisible(pos.x, pos.y)) continue;
       const groundY = lerp(p.sy + 12, p.ey, progress);
       const arc = Math.sin(progress * Math.PI);
       // Тень на земле
@@ -15103,6 +15424,7 @@ Object.assign(Renderer.prototype, {
     ctx.clip();
     ctx.drawImage(base.canvas, r.x, r.y);
 
+    const fogOn = game.fogDrawn();
     // Мосты — цветом владельца
     for (let ty = 0; ty < map.rows; ty++) {
       for (let tx = 0; tx < map.cols; tx++) {
@@ -15110,6 +15432,7 @@ Object.assign(Renderer.prototype, {
         if (map.type[idx] !== BRIDGE) continue;
         const bc = map.bridgeCell[idx];
         if (!bc) continue;
+        if (fogOn && bc.owner !== 'player' && !game.fogPointExplored((tx + 0.5) * TILE, (ty + 0.5) * TILE)) continue;
         ctx.fillStyle = FACTIONS[bc.owner].main;
         ctx.fillRect(r.x + tx * cw, r.y + ty * ch, cw + 0.55, ch + 0.55);
       }
@@ -15117,12 +15440,14 @@ Object.assign(Renderer.prototype, {
     // Сферы энергии
     for (const orb of game.orbs) {
       if (!orb.active) continue;
+      if (fogOn && orb.owner !== 'player' && !game.fogPointExplored(orb.x, orb.y)) continue;
       ctx.fillStyle = '#ffe08a';
       ctx.fillRect(r.x + orb.x / MAP_W * r.w - 1.2, r.y + orb.y / MAP_H * r.h - 1.2, 2.6, 2.6);
     }
     // Постройки
     for (const b of game.buildings) {
       if (!b.alive) continue;
+      if (fogOn && b.faction !== 'player' && !game.fogPointExplored(b.x, b.y)) continue;
       const fc = FACTIONS[b.faction];
       if (!fc) continue;
       ctx.fillStyle = fc.main;
@@ -15138,11 +15463,19 @@ Object.assign(Renderer.prototype, {
     // Юниты
     for (const u of game.units) {
       if (!u.alive) continue;
+      if (fogOn && u.faction !== 'player' && !game.fogPointVisible(u.x, u.y)) continue;
       const fc = FACTIONS[u.faction] || FACTIONS.player;
       const ux = r.x + u.x / MAP_W * r.w, uy = r.y + u.y / MAP_H * r.h;
       ctx.fillStyle = u.kind === 'priest' ? '#ffffff' : fc.light;
       const us = u.kind === 'priest' ? 3 : 2;
       ctx.fillRect(ux - us / 2, uy - us / 2, us, us);
+    }
+    // Пелена тумана войны поверх миникарты (та же маска, что и в мире)
+    if (fogOn && game.fogOverlayCanvas) {
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(game.fogOverlayCanvas, r.x, r.y, r.w, r.h);
+      ctx.restore();
     }
     // Рамка видимой области камеры
     const b = this.getVisibleBounds();
@@ -16856,6 +17189,7 @@ Object.assign(Renderer.prototype, {
   /** Общий проход по глубине: сортирует по точке контакта с землёй все высокие объекты и юнитов. */
   drawDepthSorted(ctx, time, zoom, b) {
     const game = this.game, map = game.map;
+    const fogOn = game.fogDrawn();
     const items = [];
     const trees = map.trees || [];
     for (const tr of trees) {
@@ -16878,24 +17212,28 @@ Object.assign(Renderer.prototype, {
     }
     for (const bd of game.buildings) {
       if (!bd.alive) continue;
+      if (fogOn && bd.faction !== 'player' && !game.fogPointExplored(bd.x, bd.y)) continue;
       const r = bd.rect;
       if (r.x > b.right + 70 || r.x + r.w < b.left - 70 || r.y > b.bottom + 50 || r.y + r.h < b.top - 100) continue;
       items.push({ y: r.y + r.h + 4, kind: 'building', obj: bd });
     }
     if (game.obelisks && game.obelisks.length) {
       for (const ob of game.obelisks) {
+        if (fogOn && !game.fogPointExplored(ob.x, ob.y)) continue;
         if (ob.x < b.left - 60 || ob.x > b.right + 60 || ob.y < b.top - 80 || ob.y > b.bottom + 60) continue;
         items.push({ y: ob.y + 9, kind: 'obelisk', obj: ob });
       }
     }
     for (const u of game.units) {
       if (!u.alive || u.carriedBy || u.sacrificed || u.falling) continue;
+      if (fogOn && u.faction !== 'player' && !game.fogPointVisible(u.x, u.y)) continue;
       if (u.x < b.left - 100 || u.x > b.right + 100 || u.y < b.top - 120 || u.y > b.bottom + 100) continue;
       items.push({ y: this._unitDepthY(u), kind: 'unit', obj: u });
     }
     const deaths = (game.effects && game.effects.deaths) || [];
     for (const d of deaths) {
       if (time - d.born >= d.ttl) continue;
+      if (fogOn && d.faction && d.faction !== 'player' && !game.fogPointVisible(d.x, d.y)) continue;
       items.push({ y: d.y + 8, kind: 'death', obj: d });
     }
     items.sort((a, b2) => a.y - b2.y);
@@ -24884,8 +25222,10 @@ Object.assign(Renderer.prototype, {
 
   drawSiphonLinks(ctx, time, zoom) {
     const now = this.game.time;
+    const fogOn = this.game.fogDrawn();
     for (const b of this.game.buildings) {
       if (!b.alive || b.kind !== 'energy_siphon' || !b.siphonLink) continue;
+      if (fogOn && b.faction !== 'player' && !this.game.fogPointVisible(b.x, b.y)) continue;
       const link = b.siphonLink;
       if (now > link.until) { b.siphonLink = null; continue; }
       const el = ELEMENTS.void;
@@ -29617,7 +29957,9 @@ Object.assign(Renderer.prototype, {
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
+    const fogOn = this.game.fogDrawn();
     for (const l of links) {
+      if (fogOn && l.faction && l.faction !== 'player' && !this.game.fogPointVisible((l.ax + l.bx) * 0.5, (l.ay + l.by) * 0.5)) continue;
       const x1 = l.ax, y1 = l.ay - 25;
       const x2 = l.bx, y2 = l.by - 25;
       const dx = x2 - x1, dy = y2 - y1;
@@ -29658,8 +30000,10 @@ Object.assign(Renderer.prototype, {
   drawDustDevils(ctx, time, zoom) {
     const list = this.game.dustDevils;
     if (!list || !list.length) return;
+    const fogOn = this.game.fogDrawn();
     for (const dd of list) {
       if (!dd.alive) continue;
+      if (fogOn && dd.faction && dd.faction !== 'player' && !this.game.fogPointVisible(dd.x, dd.y)) continue;
       const remain = clamp((dd.until - time) / 10000, 0, 1);
       ctx.save();
       ctx.translate(dd.x, dd.y);
@@ -29955,8 +30299,10 @@ Object.assign(Renderer.prototype, {
     const list = this.game.scrolls;
     if (!list || !list.length) return;
     const el = ELEMENTS.thunder;
+    const fogOn = this.game.fogDrawn();
     for (const sc of list) {
       if (!sc.active) continue;
+      if (fogOn && sc.faction && sc.faction !== 'player' && !this.game.fogPointVisible(sc.x, sc.y)) continue;
       const bob = Math.sin(time * 0.004 + sc.phase) * 2.2;
       const x = sc.x, y = sc.y - 8 + bob;
       ctx.save();
@@ -29983,7 +30329,9 @@ Object.assign(Renderer.prototype, {
   drawAcidPools(ctx, time, zoom) {
     const pools = this.game.acidPools;
     if (!pools || !pools.length) return;
+    const fogOn = this.game.fogDrawn();
     for (const pool of pools) {
+      if (fogOn && pool.faction && pool.faction !== 'player' && !this.game.fogPointVisible(pool.x, pool.y)) continue;
       const lava = pool.kind === 'lava';
       const remain = pool.until - time;
       const alphaBase = clamp(remain / 650, 0, 1);
@@ -30027,7 +30375,9 @@ Object.assign(Renderer.prototype, {
     const shots = this.game.rainShots;
     if (!shots || !shots.length) return;
     const el = ELEMENTS.rain;
+    const fogOn = this.game.fogDrawn();
     for (const s of shots) {
+      if (fogOn && s.faction && s.faction !== 'player' && !this.game.fogPointVisible(s.ex, s.ey)) continue;
       const p = clamp((time - s.born) / s.duration, 0, 1);
       const variant = s.variant || 'rain';
       const isMagma = variant === 'magma';
@@ -31196,6 +31546,7 @@ class NetMP {
       size: o.size, bridgeLimit: o.bridgeLimit !== false, difficulty: o.difficulty || 'normal',
       islandMin: o.islandMin, islandMax: o.islandMax, islandCount: o.islandCount || 0,
       layout: o.layout || 'islands',
+      fog: o.fog !== false,
       randomColors: false, creative: false
     };
     let hostOpts, guestOpts;
@@ -31313,7 +31664,7 @@ class NetMP {
     const mapObj = (obj, fn) => { const out = {}; for (const k in obj) out[mapF(k)] = fn(k, obj[k]); return out; };
     const s = {
       t: 'state',
-      time: g.time, gameOver: !!g.gameOver, winner: g.winner ? mapF(g.winner) : null,
+      time: g.time, fogEnabled: !!g.fogEnabled, gameOver: !!g.gameOver, winner: g.winner ? mapF(g.winner) : null,
       gameOverReason: g.gameOverReason || null, gameOverAt: g.gameOverAt || 0, speed: g.speed || 1,
       hostPaused: !!g.paused,
       energy: mapObj(g.energy, (k, v) => v),
@@ -31486,6 +31837,15 @@ class NetMP {
           }
           break;
         }
+        case 'fog': {
+          g.setFogEnabled(!!msg.enabled);
+          if (this.ui) {
+            this.ui.titleOptions.fog = !!msg.enabled;
+            if (this.ui.syncFogUi) this.ui.syncFogUi();
+            if (this.ui.refreshPauseSettingsUi) this.ui.refreshPauseSettingsUi();
+          }
+          break;
+        }
       }
     } catch (err) {
       try { console.error('NETSTORM MP: ошибка команды', err); } catch (e) {}
@@ -31527,6 +31887,12 @@ class NetMP {
     const g = this.game, u = this.ui;
     if (!g || !g.stats) return;
     g.time = s.time;
+    if (typeof s.fogEnabled === 'boolean' && s.fogEnabled !== g.fogEnabled) {
+      g.setFogEnabled(s.fogEnabled);
+      if (u.titleOptions) u.titleOptions.fog = s.fogEnabled;
+      if (u.syncFogUi) u.syncFogUi();
+      if (u.refreshPauseSettingsUi) u.refreshPauseSettingsUi();
+    }
     g.gameOver = !!s.gameOver;
     g.winner = s.winner || null;
     g.gameOverReason = s.gameOverReason || null;
@@ -31677,6 +32043,7 @@ class NetMP {
       }
     }
     this._bridgeBusy = false;
+    if (g.refreshFog) g.refreshFog();
     if (s.pendingChoice) {
       if (!this._choiceAnswered && !u.elementModalOpen && !u.titleOpen && !g.gameOver) {
         g.pendingPlayerChoice = true;
@@ -31731,6 +32098,7 @@ class UI {
     this.titlePlayerColors = this.$('titlePlayerColors');
     this.titleEnemyColors = this.$('titleEnemyColors');
     this.titleBridgeRule = this.$('titleBridgeRule');
+    this.titleFog = this.$('titleFog');
     this.titleDifficulty = this.$('titleDifficulty');
     this.titleCreative = this.$('titleCreative');
     this.titleElementsNote = this.$('titleElementsNote');
@@ -31763,12 +32131,14 @@ class UI {
     this.mpSize = this.$('mpSize');
     this.mpEnemies = this.$('mpEnemies');
     this.mpDifficulty = this.$('mpDifficulty');
+    this.mpLayout = this.$('mpLayout');
     this.mpIslandCount = this.$('mpIslandCount');
     this.mpIslandMin = this.$('mpIslandMin');
     this.mpIslandMax = this.$('mpIslandMax');
     this.mpHostColor = this.$('mpHostColor');
     this.mpGuestColor = this.$('mpGuestColor');
     this.mpBridgeLimit = this.$('mpBridgeLimit');
+    this.mpFog = this.$('mpFog');
     this.menuBtn = this.$('menuBtn');
     this.cursorTip = this.$('cursorTip');
     this.infoCard = this.$('infoCard');
@@ -31791,6 +32161,7 @@ class UI {
     this.touchConfirm = this.$('touchConfirm');
     this.touchConfirmNote = this.$('touchConfirmNote');
     this.bridgeSnapToggle = this.$('bridgeSnapToggle');
+    this.fogToggle = this.$('fogToggle');
     this.touchCursor = this.$('touchCursor');
     this.pauseBtn = this.$('pauseBtn');
     this.speedBtn = this.$('speedBtn');
@@ -31869,11 +32240,12 @@ class UI {
     try { if (localStorage.getItem('netstorm.bridgeSnap') === '0') this.bridgeSnap = false; } catch (err) {}
     this.titleOptions = {
       size: 'small', playerColor: 'azure', enemyColors: ['crimson', 'emerald', 'amber', 'violet'],
-      enemies: 1, randomColors: false, bridgeLimit: true,
+      enemies: 1, randomColors: false, bridgeLimit: true, fog: true,
       difficulty: 'normal', creative: false, layout: 'islands',
       islandMin: 6, islandMax: 12, islandCount: 0,
       startElements: { player: [], enemies: [[], [], [], []] }
     };
+    try { if (localStorage.getItem('netstorm.fog') === '0') this.titleOptions.fog = false; } catch (err) {}
     this.enemyCardEls = {};
     // Подсказка под курсором и карточка выбранного элемента.
     this.inspectTarget = null; // объект на карте, выбранный кликом для осмотра (здание / обелиск / юнит)
@@ -31974,6 +32346,7 @@ class UI {
     if (this.touchRmb) this.touchRmb.addEventListener('click', () => { this.onTouchRmb(); this.touchRmb.blur(); });
     if (this.touchConfirm) this.touchConfirm.addEventListener('click', () => { this.confirmTouchPlacement(); this.touchConfirm.blur(); });
     if (this.bridgeSnapToggle) this.bridgeSnapToggle.addEventListener('click', () => { this.toggleBridgeSnap(); this.bridgeSnapToggle.blur(); });
+    if (this.fogToggle) this.fogToggle.addEventListener('click', () => { this.toggleFogOption(); this.fogToggle.blur(); });
 
     if (this.priestStatuses) {
       this.priestStatuses.addEventListener('click', (e) => {
@@ -32053,16 +32426,18 @@ class UI {
       if (kind === 'size' && this.mpSize) o.size = this.mpSize.value;
       if (kind === 'enemies' && this.mpEnemies) o.enemies = clamp(Math.round(Number(this.mpEnemies.value) || 1), 1, MAX_ENEMIES);
       if (kind === 'difficulty' && this.mpDifficulty) o.difficulty = this.mpDifficulty.value;
+      if (kind === 'layout' && this.mpLayout) o.layout = MAP_LAYOUTS[this.mpLayout.value] ? this.mpLayout.value : 'islands';
+      if (kind === 'fog' && this.mpFog) o.fog = !!this.mpFog.checked;
       if (kind === 'islands') {
         if (!Array.isArray(o.enemyColors) || o.enemyColors.length < MAX_ENEMIES) o.enemyColors = ['crimson', 'emerald', 'amber', 'violet'];
-        let imin = clamp(Math.round(Number(this.mpIslandMin && this.mpIslandMin.value) || 6), 5, 12);
-        let imax = clamp(Math.round(Number(this.mpIslandMax && this.mpIslandMax.value) || 10), 5, 12);
+        let imin = clamp(Math.round(Number(this.mpIslandMin && this.mpIslandMin.value) || 6), 5, 16);
+        let imax = clamp(Math.round(Number(this.mpIslandMax && this.mpIslandMax.value) || 12), 5, 16);
         if (imax < imin) imax = imin;
         o.islandMin = imin; o.islandMax = imax;
         const eff = Object.assign({}, o, { enemies: isCoop ? o.enemies : 1 });
         const ir = this._islandRangeFor(eff);
         const cur = Math.round(Number(this.mpIslandCount && this.mpIslandCount.value) || 0);
-        if (cur > 0) o.islandCount = clamp(cur, ir.min, ir.max);
+        o.islandCount = clamp(cur > 0 ? cur : ir.val, ir.min, ir.max);
       }
       if (kind === 'hostColor' && this.mpHostColor) {
         const hc = this.mpHostColor.value;
@@ -32087,12 +32462,14 @@ class UI {
     if (this.mpSize) this.mpSize.addEventListener('change', () => onMpSetting('size'));
     if (this.mpEnemies) this.mpEnemies.addEventListener('change', () => onMpSetting('enemies'));
     if (this.mpDifficulty) this.mpDifficulty.addEventListener('change', () => onMpSetting('difficulty'));
+    if (this.mpLayout) this.mpLayout.addEventListener('change', () => onMpSetting('layout'));
     for (const el of [this.mpIslandCount, this.mpIslandMin, this.mpIslandMax]) {
       if (el) el.addEventListener('change', () => onMpSetting('islands'));
     }
     if (this.mpHostColor) this.mpHostColor.addEventListener('change', () => onMpSetting('hostColor'));
     if (this.mpGuestColor) this.mpGuestColor.addEventListener('change', () => onMpSetting('guestColor'));
     if (this.mpBridgeLimit) this.mpBridgeLimit.addEventListener('change', () => onMpSetting('bridge'));
+    if (this.mpFog) this.mpFog.addEventListener('change', () => onMpSetting('fog'));
     if (this.mpModes) this.mpModes.addEventListener('click', (e) => {
       const btn = e.target.closest ? e.target.closest('[data-mode]') : null;
       if (!btn) return;
@@ -32529,6 +32906,14 @@ class UI {
         this.syncTitleUi();
       });
     }
+    if (this.titleFog) {
+      this.titleFog.addEventListener('click', () => {
+        this.titleOptions.fog = !(this.titleOptions.fog !== false);
+        try { localStorage.setItem('netstorm.fog', this.titleOptions.fog ? '1' : '0'); } catch (err) {}
+        this.game.sound.unlock(); this.game.sound.play('ui');
+        this.syncTitleUi();
+      });
+    }
     if (this.titleBridgeRule) {
       this.titleBridgeRule.addEventListener('click', () => {
         if (this.titleOptions.creative) return; // в креативном режиме лимит мостов всегда отключён
@@ -32660,6 +33045,7 @@ class UI {
     }
     if (this.titleRandomColors) this.titleRandomColors.setAttribute('aria-pressed', o.randomColors ? 'true' : 'false');
     if (this.titleColorsBlock) this.titleColorsBlock.classList.toggle('colors-random', !!o.randomColors);
+    if (this.titleFog) this.titleFog.setAttribute('aria-pressed', o.fog !== false ? 'true' : 'false');
     if (this.titleBridgeRule) {
       this.titleBridgeRule.setAttribute('aria-pressed', (!creative && o.bridgeLimit) ? 'true' : 'false');
       this.titleBridgeRule.classList.toggle('disabled', creative);
@@ -32684,9 +33070,10 @@ class UI {
         return 'Солнце + ' + (picked.length ? picked.join(', ') : 'случайная стихия');
       };
       const enemyElsNote = se.enemies.slice(0, n).map((arr, i) => '№' + (i + 1) + ' — ' + fmtEls(arr)).join('; ');
+      const fogNote = 'туман войны: <b>' + (o.fog !== false ? 'включён' : 'отключён') + '</b>';
       const modeNote = creative
-        ? 'креативный режим: <b>включён</b> (все стихии открыты, энергия и постройки без ограничений, мосты бесплатны, ИИ не атакует)'
-        : 'лимит мостов 6 тайлов: <b>' + (o.bridgeLimit ? 'включён' : 'отключён') + '</b>';
+        ? 'креативный режим: <b>включён</b> (все стихии открыты, энергия и постройки без ограничений, мосты бесплатны, ИИ не атакует) · ' + fogNote
+        : 'лимит мостов 6 тайлов: <b>' + (o.bridgeLimit ? 'включён' : 'отключён') + '</b> · ' + fogNote;
       const elsNote = creative
         ? 'стихии на старте: <b>все стихии открыты</b> у игрока.'
         : ('стихии на старте: вы — <b>' + fmtEls(se.player) + '</b>; враги — ' + enemyElsNote + '.');
@@ -32870,17 +33257,21 @@ class UI {
       this.mpDifficulty.value = o.difficulty || 'normal';
       this.mpDifficulty.disabled = !isCoop;
     }
+    const layoutKey = MAP_LAYOUTS[o.layout] ? o.layout : 'islands';
+    const islandsOn = layoutKey === 'islands';
+    if (this.mpLayout) this.mpLayout.value = layoutKey;
     const eff = Object.assign({}, o, { enemies: isCoop ? o.enemies : 1 });
     const ir = this._islandRangeFor(eff);
     if (this.mpIslandCount) {
       this.mpIslandCount.min = String(ir.min);
       this.mpIslandCount.max = String(ir.max);
       this.mpIslandCount.value = String(ir.val);
+      this.mpIslandCount.disabled = !islandsOn;
     }
-    const imin = clamp(Math.round(Number(o.islandMin) || 6), 5, 12);
-    const imax = clamp(Math.round(Number(o.islandMax) || 10), imin, 12);
-    if (this.mpIslandMin) this.mpIslandMin.value = String(imin);
-    if (this.mpIslandMax) this.mpIslandMax.value = String(imax);
+    const imin = clamp(Math.round(Number(o.islandMin) || 6), 5, 16);
+    const imax = clamp(Math.round(Number(o.islandMax) || 12), imin, 16);
+    if (this.mpIslandMin) { this.mpIslandMin.value = String(imin); this.mpIslandMin.disabled = !islandsOn; }
+    if (this.mpIslandMax) { this.mpIslandMax.value = String(imax); this.mpIslandMax.disabled = !islandsOn; }
     if (this.mpHostColor) this.mpHostColor.value = o.playerColor || 'azure';
     if (this.mpGuestColor) {
       let gcol = (Array.isArray(o.enemyColors) && o.enemyColors[0]) || 'crimson';
@@ -32888,6 +33279,7 @@ class UI {
       this.mpGuestColor.value = gcol;
     }
     if (this.mpBridgeLimit) this.mpBridgeLimit.checked = o.bridgeLimit !== false;
+    if (this.mpFog) this.mpFog.checked = o.fog !== false;
   }
 
   hideMpModal() {
@@ -33092,6 +33484,10 @@ class UI {
     // Если Жреца несут — показываем того, кто несёт.
     if (p.carriedBy && p.carriedBy.alive) { tx = p.carriedBy.x; ty = p.carriedBy.y; }
     if (!Number.isFinite(tx) || !Number.isFinite(ty)) return;
+    if (faction !== 'player' && g.fogDrawn && g.fogDrawn() && p.alive && !p.sacrificed && !p.falling && !g.fogPointVisible(tx, ty)) {
+      g.notify('Жрец противника скрыт туманом войны.', 'info');
+      return;
+    }
     g.camera.x = tx;
     g.camera.y = ty;
     this.clampCamera();
@@ -33135,15 +33531,24 @@ class UI {
   updateEnemyCards() {
     const g = this.game;
     const ais = (g.aiFactions && g.aiFactions.length ? g.aiFactions : ['ai']);
+    const fogOn = g.fogDrawn ? g.fogDrawn() : false;
     for (const f of ais) {
       const refs = this.enemyCardEls[f];
       if (!refs) continue;
-      const info = this.priestCardInfo(g.priests[f]);
+      const priest = g.priests[f];
+      let hidden = false;
+      if (fogOn && priest && priest.alive && !priest.sacrificed && !priest.falling) {
+        const carrier = (priest.carriedBy && priest.carriedBy.alive) ? priest.carriedBy : null;
+        const px = carrier ? carrier.x : priest.x, py = carrier ? carrier.y : priest.y;
+        hidden = !g.fogPointVisible(px, py);
+      }
+      const info = hidden ? { state: 'fogged', text: 'Скрыт туманом', ratio: 0 } : this.priestCardInfo(priest);
       const key = info.state + '|' + info.text + '|' + info.ratio.toFixed(3);
       if (this._priestCache[f] !== key) {
         this._priestCache[f] = key;
         refs.status.textContent = info.text;
         refs.hp.style.width = (info.ratio * 100).toFixed(1) + '%';
+        refs.card.classList.toggle('fogged', info.state === 'fogged');
         refs.card.classList.toggle('stunned', info.state === 'stunned');
         refs.card.classList.toggle('captured', info.state === 'captured' || info.state === 'falling');
         refs.card.classList.toggle('dead', info.state === 'dead');
@@ -33441,6 +33846,26 @@ class UI {
     try { localStorage.setItem('netstorm.bridgeSnap', this.bridgeSnap ? '1' : '0'); } catch (err) {}
     this.syncBridgeSnapUi();
     try { this.game.sound.unlock(); this.game.sound.play('ui'); } catch (err) {}
+  }
+
+  syncFogUi() {
+    if (this.fogToggle) this.fogToggle.classList.toggle('on', this.game.fogEnabled !== false);
+  }
+
+  toggleFogOption() {
+    const g = this.game;
+    const next = !(g.fogEnabled !== false);
+    if (g.setFogEnabled) g.setFogEnabled(next); else g.fogEnabled = next;
+    this.titleOptions.fog = next;
+    if (this.mp && this.mp.matchActive) {
+      if (this.mp.role === 'guest' && this.mp.sendCommand) this.mp.sendCommand({ c: 'fog', enabled: next });
+      else if (this.mp.role === 'host' && this.mp.sendSnapshot) this.mp.sendSnapshot(true);
+    }
+    try { localStorage.setItem('netstorm.fog', next ? '1' : '0'); } catch (err) {}
+    this.syncFogUi();
+    if (this.titleOpen) this.syncTitleUi();
+    this.updateHud(true);
+    try { g.sound.unlock(); g.sound.play('ui'); } catch (err) {}
   }
 
   screenToWorld(sx, sy) {
@@ -34590,6 +35015,7 @@ class UI {
     }
     this.syncSoundUi();
     this.syncBridgeSnapUi();
+    this.syncFogUi();
     if (cols && (cols.scrollTop !== keepScrollTop || cols.scrollLeft !== keepScrollLeft)) {
       cols.scrollTop = keepScrollTop;
       cols.scrollLeft = keepScrollLeft;
@@ -34749,10 +35175,12 @@ class UI {
   findWorldHover(wx, wy) {
     const g = this.game;
     if (!g || !g.map) return null;
+    const fogOn = g.fogDrawn ? g.fogDrawn() : false;
     // Юниты (рисуются поверх строений)
     let bestU = null, bestD = Infinity;
     for (const u of g.units) {
       if (!u.alive || u.carriedBy || u.falling || u.sacrificed) continue;
+      if (fogOn && u.faction !== 'player' && !g.fogPointVisible(u.x, u.y)) continue;
       let cy = u.y - 6, rad = 14;
       if (u.kind === 'air_balloon') { cy = u.y - 26; rad = 18; }
       else if (u.kind === 'airship') { cy = u.y - 22; rad = 18; }
@@ -34768,6 +35196,7 @@ class UI {
     let bestB = null, bestArea = Infinity;
     for (const b of g.buildings) {
       if (!b.alive) continue;
+      if (fogOn && b.faction !== 'player' && !g.fogPointVisible(b.x, b.y)) continue;
       const halfW = b.w * TILE * 0.5 + 3;
       const top = b.rect.y - 12, bot = b.rect.y + b.h * TILE + 3;
       if (wx >= b.x - halfW && wx <= b.x + halfW && wy >= top && wy <= bot) {
@@ -34778,22 +35207,34 @@ class UI {
     if (bestB) return { type: 'building', ref: bestB };
     // Обелиски
     for (const ob of (g.obelisks || [])) {
+      if (fogOn && !g.fogPointExplored(ob.x, ob.y)) continue;
       if (Math.abs(wx - ob.x) <= 15 && wy >= ob.y - 42 && wy <= ob.y + 14) return { type: 'obelisk', ref: ob };
     }
     // Свитки на земле
     for (const sc of (g.scrolls || [])) {
-      if (sc.active && Math.hypot(wx - sc.x, wy - (sc.y - 8)) <= 19) return { type: 'scroll', ref: sc };
+      if (!sc.active) continue;
+      if (fogOn && sc.faction && sc.faction !== 'player' && !g.fogPointVisible(sc.x, sc.y)) continue;
+      if (Math.hypot(wx - sc.x, wy - (sc.y - 8)) <= 19) return { type: 'scroll', ref: sc };
     }
     // Сферы энергии
     for (const orb of (g.orbs || [])) {
-      if (orb.active && Math.hypot(wx - orb.x, wy - orb.y) <= 14) return { type: 'orb', ref: orb };
+      if (!orb.active) continue;
+      if (fogOn && orb.owner !== 'player' && !g.fogPointExplored(orb.x, orb.y)) continue;
+      if (Math.hypot(wx - orb.x, wy - orb.y) <= 14) return { type: 'orb', ref: orb };
     }
     // Клетка карты: мост или гейзер
     const tx = Math.floor(wx / TILE), ty = Math.floor(wy / TILE);
     if (g.map.inBounds(tx, ty)) {
       const idx = g.map.idx(tx, ty);
-      if (g.map.type[idx] === BRIDGE && g.map.bridgeCell[idx]) return { type: 'bridge', ref: g.map.bridgeCell[idx], tx, ty };
-      if (g.map.type[idx] === GEYSER) return { type: 'geyser', tx, ty };
+      const bc = g.map.bridgeCell[idx];
+      if (g.map.type[idx] === BRIDGE && bc) {
+        if (!(fogOn && bc.owner !== 'player' && !g.fogPointExplored((tx + 0.5) * TILE, (ty + 0.5) * TILE))) {
+          return { type: 'bridge', ref: bc, tx, ty };
+        }
+      }
+      if (g.map.type[idx] === GEYSER) {
+        if (!(fogOn && !g.fogPointExplored((tx + 0.5) * TILE, (ty + 0.5) * TILE))) return { type: 'geyser', tx, ty };
+      }
     }
     return null;
   }
@@ -34967,6 +35408,7 @@ class UI {
         if (us.domain) chips.push(['Среда', us.domain === 'air' ? 'воздух' : 'земля']);
         if (us.speed) chips.push(['Скорость', this._speedLabel(us.speed)]);
         if (us.armor) chips.push(['Броня', Math.round(us.armor * 100) + '%']);
+        if (us.visionTiles) chips.push(['Обзор', us.visionTiles + ' тайлов']);
       }
       chips.push(['Цена', spec.cost + ' эн.']);
       return chips;
@@ -34979,6 +35421,9 @@ class UI {
     if (spec.aa) chips.push(['Цели', 'воздух']);
     if (spec.pierce) chips.push(['Пробивает', 'до ' + spec.pierce + ' целей']);
     if (spec.chain) chips.push(['Цепь', 'до ' + spec.chain + ' целей']);
+    if (spec.visionTiles || (BUILD_SPECS[action] && !spec.isUnit && !spec.isScrollAction && !spec.isIceBridge)) {
+      chips.push(['Обзор', this.game.visionTilesForBuilding(action) + ' тайлов']);
+    }
     chips.push(['Цена', spec.cost + ' эн.']);
     return chips;
   }
@@ -35040,6 +35485,7 @@ class UI {
     const chips = [['HP', String(spec.hp || u.maxHp)]];
     if (spec.speed) chips.push(['Скорость', this._speedLabel(spec.speed)]);
     if (spec.armor) chips.push(['Броня', Math.round(spec.armor * 100) + '%']);
+    if (spec.visionTiles) chips.push(['Обзор', spec.visionTiles + ' тайлов']);
     if (u.isTransport) {
       chips.push(['Среда', spec.domain === 'air' ? 'воздух' : 'земля']);
       if (u.carryingPriest) chips.push(['Груз', 'пленный Жрец']);
@@ -35092,14 +35538,16 @@ class UI {
       } else {
         const t = this.inspectTarget;
         if (t) {
+          const fogOn = g.fogDrawn ? g.fogDrawn() : false;
           if (t.type === 'building') {
-            if (!t.ref || !t.ref.alive) this.inspectTarget = null;
+            if (!t.ref || !t.ref.alive || (fogOn && t.ref.faction !== 'player' && !g.fogPointVisible(t.ref.x, t.ref.y))) this.inspectTarget = null;
             else if (BUILD_SPECS[t.ref.kind]) data = this._rosterCard(t.ref.kind, { world: t.ref });
           } else if (t.type === 'unit') {
-            if (!t.ref || !t.ref.alive || t.ref.carriedBy || t.ref.falling) this.inspectTarget = null;
+            if (!t.ref || !t.ref.alive || t.ref.carriedBy || t.ref.falling ||
+                (fogOn && t.ref.faction !== 'player' && !g.fogPointVisible(t.ref.x, t.ref.y))) this.inspectTarget = null;
             else data = this._unitCard(t.ref, { selected: false });
           } else if (t.type === 'obelisk') {
-            if (!t.ref) this.inspectTarget = null;
+            if (!t.ref || (fogOn && !g.fogPointExplored(t.ref.x, t.ref.y))) this.inspectTarget = null;
             else data = this._obeliskCard(t.ref);
           }
         }
@@ -35361,7 +35809,14 @@ class UI {
     const p = g.priests.player;
     const ais = (g.aiFactions && g.aiFactions.length ? g.aiFactions : ['ai']).filter(f => g.priests[f]);
     const enemyPriests = ais.map(f => g.priests[f]);
-    const enemyStunned = enemyPriests.find(e => e && e.alive && e.stunned && !e.carriedBy && !e.captured && !e.sacrificed && !e.falling) || null;
+    const fogOn = g.fogDrawn ? g.fogDrawn() : false;
+    const enemySeen = (e) => {
+      if (!e || !e.alive) return false;
+      if (!fogOn) return true;
+      const carrier = (e.carriedBy && e.carriedBy.alive) ? e.carriedBy : null;
+      return g.fogPointVisible(carrier ? carrier.x : e.x, carrier ? carrier.y : e.y);
+    };
+    const enemyStunned = enemyPriests.find(e => e && e.alive && e.stunned && !e.carriedBy && !e.captured && !e.sacrificed && !e.falling && enemySeen(e)) || null;
     const myWin = g.ritualWins.player || 0;
     const rivalWithOne = ais.find(f => (g.ritualWins[f] || 0) === 1) || null;
 
@@ -36001,6 +36456,8 @@ function startUnitShowcase(game, ui, params) {
   if (params.get('bridges') === '0' || params.get('bridgelimit') === '0') urlOpts.bridgeLimit = false;
   if (params.get('difficulty') && AI_DIFFICULTIES[params.get('difficulty')]) urlOpts.difficulty = params.get('difficulty');
   if (params.get('creative') === '1') urlOpts.creative = true;
+  if (params.get('fog') === '0') urlOpts.fog = false;
+  else if (params.get('fog') === '1') urlOpts.fog = true;
   if (params.get('layout') && MAP_LAYOUTS[params.get('layout')]) urlOpts.layout = params.get('layout');
   if (params.get('imin')) urlOpts.islandMin = clamp(Number(params.get('imin')) || 6, 5, 16);
   if (params.get('imax')) urlOpts.islandMax = clamp(Number(params.get('imax')) || 12, 5, 16);
