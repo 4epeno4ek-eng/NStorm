@@ -12505,26 +12505,144 @@ function fadeTextureEdges(c, topFrac, bottomFrac) {
 
 function makeCloudTexture(seed, rgb) {
   const c = document.createElement('canvas');
-  c.width = 640;
-  c.height = 320;
+  c.width = 1024;
+  c.height = 512;
   const x = c.getContext('2d');
   const rng = new RNG(seed);
-  for (let i = 0; i < 28; i++) {
-    const cx = rng.range(0, 640);
-    const cy = rng.range(46, 274);
-    const r = rng.range(28, 92);
-    const a = rng.range(0.16, 0.38);
-    for (const ox of [-640, 0, 640]) {
-      for (const oy of [-320, 0, 320]) {
-        const px = cx + ox, py = cy + oy;
-        if (px + r < 0 || px - r > 640 || py + r < 0 || py - r > 320) continue;
-        const g = x.createRadialGradient(px, py, 0, px, py, r);
-        g.addColorStop(0, 'rgba(' + rgb + ',' + a.toFixed(3) + ')');
-        g.addColorStop(0.45, 'rgba(' + rgb + ',' + (a * 0.45).toFixed(3) + ')');
-        g.addColorStop(1, 'rgba(' + rgb + ',0)');
+  const W = c.width, H = c.height;
+  const parsed = String(rgb).split(',').map(v => parseFloat(v) || 0);
+  const base = [parsed[0] || 214, parsed[1] || 226, parsed[2] || 240];
+  const clampC = (v) => Math.max(0, Math.min(255, v));
+  const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  const white = [255, 255, 255], deep = [5, 9, 24];
+  const col = (c3, a) => 'rgba(' + clampC(c3[0]) + ',' + clampC(c3[1]) + ',' + clampC(c3[2]) + ',' + Math.max(0, a).toFixed(3) + ')';
+
+  // Один пушистый «клок» облака: мягкая сфера с подсветкой сверху-слева и тенью снизу.
+  const drawPuff = (px, py, rx, ry, alpha, topness, shadeK) => {
+    const hi = mix(base, white, 0.16 + 0.34 * topness);
+    const midH = mix(base, white, 0.02 + 0.13 * topness);
+    const midL = mix(base, deep, 0.10 + 0.10 * (1 - topness) * shadeK);
+    const sh = mix(base, deep, 0.26 + 0.18 * (1 - topness) + 0.08 * shadeK);
+    const rr = Math.max(rx, ry) * 1.25;
+    for (const ox of [-W, 0, W]) {
+      for (const oy of [-H, 0, H]) {
+        const cx = px + ox, cy = py + oy;
+        if (cx + rr < 0 || cx - rr > W || cy + rr < 0 || cy - rr > H) continue;
+        x.save();
+        x.translate(cx, cy);
+        x.scale(1, ry / rx);
+        const g = x.createRadialGradient(-rx * 0.34, -rx * 0.42, rx * 0.06, 0, 0, rx * 1.16);
+        g.addColorStop(0, col(hi, alpha));
+        g.addColorStop(0.26, col(hi, alpha * 0.93));
+        g.addColorStop(0.48, col(midH, alpha * 0.82));
+        g.addColorStop(0.68, col(midL, alpha * 0.66));
+        g.addColorStop(0.86, col(sh, alpha * 0.34));
+        g.addColorStop(1, col(sh, 0));
         x.fillStyle = g;
-        x.fillRect(px - r, py - r, r * 2, r * 2);
+        x.beginPath();
+        x.arc(0, 0, rx * 1.18, 0, TAU);
+        x.fill();
+        x.restore();
       }
+    }
+  };
+
+  // Детальные кучевые облака: несколько выпуклых «башен», плоское тенистое дно и рваные клочья по краям.
+  const drawCloud = (cx, cy, width, height, alpha, style) => {
+    const puffs = [];
+    const heavy = style === 2;
+    const flat = style === 0;
+    const nMain = flat ? 8 + ((rng.next() * 5) | 0) : 9 + ((rng.next() * 7) | 0);
+    // Основное тело: ряд перекрывающихся клоков с округлой вершиной и ровной нижней кромкой.
+    for (let i = 0; i < nMain; i++) {
+      const t = (i + 0.5) / nMain;
+      const spread = (t - 0.5) * 2;
+      const env = Math.max(0.12, 1 - Math.abs(spread) * (heavy ? 0.78 : 0.88));
+      const pr = height * (0.42 + env * 0.46 + rng.range(-0.07, 0.12)) * (flat ? 0.82 : 1);
+      const px = cx + spread * width * 0.43 + rng.range(-width * 0.045, width * 0.045);
+      const baseY = cy + height * 0.13 - Math.abs(spread) * height * 0.055;
+      const py = baseY - pr * (flat ? 0.34 : 0.56) - env * height * (flat ? 0.04 : 0.18) + rng.range(-height * 0.05, height * 0.05);
+      puffs.push({
+        px, py, rx: pr * rng.range(1.08, 1.48), ry: pr * rng.range(flat ? 0.56 : 0.72, flat ? 0.78 : 1.02),
+        a: alpha * rng.range(0.78, 1.0)
+      });
+    }
+    // Верхние «башенки» и купола, придающие облаку объём и рваный силуэт.
+    const nTop = flat ? 2 : 3 + ((rng.next() * 4) | 0);
+    for (let i = 0; i < nTop; i++) {
+      const t = rng.range(0.22, 0.78);
+      const spread = (t - 0.5) * 2;
+      const pr = height * rng.range(0.28, 0.5) * (flat ? 0.75 : 1);
+      const px = cx + spread * width * 0.33 + rng.range(-width * 0.03, width * 0.03);
+      const py = cy - height * (0.08 + rng.range(0.16, 0.46) * (flat ? 0.7 : 1)) - pr * 0.18;
+      puffs.push({ px, py, rx: pr * rng.range(1.05, 1.4), ry: pr * rng.range(0.78, 1.06), a: alpha * rng.range(0.72, 0.96) });
+    }
+    // Тенистое дно: тёмные плоские клочья под основной массой.
+    for (let i = 0; i < 3; i++) {
+      const t = rng.range(0.18, 0.82), spread = (t - 0.5) * 2;
+      const pr = height * rng.range(0.22, 0.36);
+      puffs.push({
+        px: cx + spread * width * 0.34 + rng.range(-width * 0.02, width * 0.02),
+        py: cy + height * 0.13 + rng.range(-height * 0.02, height * 0.04),
+        rx: pr * rng.range(1.4, 1.9), ry: pr * 0.52, a: alpha * 0.5, shade: 1
+      });
+    }
+    // Сначала нижние клочья, затем верхние/светлые — так silhouette получается объёмным.
+    puffs.sort((a, b) => b.py - a.py);
+    for (const q of puffs) {
+      const topness = Math.max(0, Math.min(1, (cy - q.py) / (height * 0.78) + 0.34));
+      drawPuff(q.px, q.py, q.rx, q.ry, q.a, topness, q.shade || 0);
+    }
+    // Лёгкие полупрозрачные перья/клочки по бокам и снизу.
+    const nFrag = 2 + ((rng.next() * 3) | 0);
+    for (let i = 0; i < nFrag; i++) {
+      const side = rng.next() < 0.5 ? -1 : 1;
+      const fx = cx + side * width * rng.range(0.42, 0.58);
+      const fy = cy + height * rng.range(-0.08, 0.2);
+      const fr = height * rng.range(0.12, 0.24);
+      drawPuff(fx, fy, fr * rng.range(1.3, 2.1), fr * rng.range(0.5, 0.74), alpha * rng.range(0.22, 0.42), 0.35, 0);
+    }
+    // Тонкие светлые гребни на верхушках (подсветка кромки).
+    const ridgeN = 2 + ((rng.next() * 3) | 0);
+    for (let i = 0; i < ridgeN; i++) {
+      const side = rng.next() < 0.5 ? -1 : 1;
+      const rx0 = cx + side * width * rng.range(0.05, 0.34);
+      const ry0 = cy - height * rng.range(0.24, 0.46);
+      const rr = height * rng.range(0.12, 0.22);
+      const gr = x.createRadialGradient(rx0 - rr * 0.2, ry0 - rr * 0.2, 0, rx0, ry0, rr * 1.5);
+      gr.addColorStop(0, col(mix(base, white, 0.72), alpha * 0.28));
+      gr.addColorStop(0.55, col(mix(base, white, 0.5), alpha * 0.12));
+      gr.addColorStop(1, col(mix(base, white, 0.4), 0));
+      for (const ox of [-W, 0, W]) for (const oy of [-H, 0, H]) {
+        x.fillStyle = gr;
+        x.beginPath();
+        x.ellipse(rx0 + ox, ry0 + oy, rr * 1.6, rr * 0.62, -0.12, 0, TAU);
+        x.fill();
+      }
+    }
+  };
+
+  // Основные кучевые облака разных размеров и плотности.
+  const cloudCount = 12 + ((rng.next() * 4) | 0);
+  for (let i = 0; i < cloudCount; i++) {
+    const cx = rng.range(0, W);
+    const cy = rng.range(126, H - 118);
+    const big = rng.next() < 0.28;
+    const width = big ? rng.range(160, 285) : rng.range(84, 185);
+    const height = width * rng.range(0.27, 0.42);
+    const style = rng.next() < 0.22 ? 0 : (big ? 2 : 1);
+    const alpha = rng.range(0.30, 0.56) * (big ? 0.92 : 0.86);
+    drawCloud(cx, cy, width, height, alpha, style);
+  }
+  // Вытянутые перистые полосы между кучевыми облаками.
+  const nStreak = 4 + ((rng.next() * 3) | 0);
+  for (let i = 0; i < nStreak; i++) {
+    const cx = rng.range(0, W), cy = rng.range(120, H - 130);
+    const len = rng.range(120, 280), th = rng.range(9, 21);
+    const a = rng.range(0.10, 0.20);
+    for (let k = 0; k < 5; k++) {
+      const t = (k / 4 - 0.5);
+      drawPuff(cx + t * len, cy + Math.sin(t * 4 + i) * th * 0.35, th * (1.4 - Math.abs(t) * 0.8), th * (0.45 + 0.18 * (1 - Math.abs(t))), a * (1 - Math.abs(t) * 0.5), 0.5, 0);
     }
   }
   // Края текстуры растворяются в ноль: при отрисовке слоёв (в т.ч. без вертикальной тайлизации)
@@ -13582,8 +13700,6 @@ class Renderer {
     this.drawBiomeFlatProps(ctx, time, b);
     // Реки, горные пики и водопады (динамический слой поверх статики).
     this.drawTerrainDecor(ctx, time, b);
-    // Леса: запечённые в статичный слой деревья разных пород; здесь — только динамические пропсы.
-    this.drawForests(ctx, time, b);
     for (let y = b.y0; y <= b.y1; y++) {
       for (let x = b.x0; x <= b.x1; x++) {
         if (map.get(x, y) === GEYSER) this.drawGeyserGlow(ctx, x, y, time);
@@ -13600,16 +13716,16 @@ class Renderer {
     if (this.drawAcidPools) this.drawAcidPools(ctx, time, zoom);
 
     if (this.drawPreviewsLow) this.drawPreviewsLow(ctx, time, zoom);
-    this.drawBuildings(ctx, time, zoom);
+    // Единый проход по глубине: деревья, высокие декорации, пики, постройки, обелиски и юниты
+    // сортируются по нижней точке опоры — ближние перекрывают дальних.
+    this.drawDepthSorted(ctx, time, zoom, b);
     if (this.drawSiphonLinks) this.drawSiphonLinks(ctx, time, zoom);
-    if (this.drawObelisks) this.drawObelisks(ctx, time, zoom);
 
     for (const orb of game.orbs) {
       if (orb.active) this.drawOrb(ctx, orb, time);
     }
     if (this.drawScrolls) this.drawScrolls(ctx, time);
 
-    this.drawUnits(ctx, time, zoom);
     if (this.drawArcLinks) this.drawArcLinks(ctx, time, zoom);
     if (this.drawDustDevils) this.drawDustDevils(ctx, time, zoom);
     if (this.drawRainShots) this.drawRainShots(ctx, time, zoom);
@@ -14633,18 +14749,8 @@ Object.assign(Renderer.prototype, {
       // Корневые занавеси и кустики на карнизах (пекутся в слой островов).
       this.drawEdgeCurtains(tx, pb);
       this.drawVineBushes(tx, pb);
-      // Деревья тоже запекаем в слой поверхности островов: они статичны, а отдельный полноэкранный
-      // слой каждый кадр стоил лишнего композитинга (особенно на программном канвасе).
-      const trees = map.trees || [];
-      const treeB = {
-        left: pb.x0 * TILE - 120, right: (pb.x1 + 1) * TILE + 120,
-        top: pb.y0 * TILE - 160, bottom: (pb.y1 + 1) * TILE + 80
-      };
-      for (const tr of trees) {
-        if (tr.kind && tr.kind.indexOf('prop_') === 0) continue;
-        if (partial && (tr.x < treeB.left || tr.x > treeB.right || tr.y < treeB.top || tr.y > treeB.bottom)) continue;
-        try { this.drawTree(tx, tr, 0); } catch (err) {}
-      }
+      // Деревья больше не запекаются в статику: они рисуются в общем проходе по глубине
+      // (спрайты + постройки + юниты), поэтому юнит за деревом/колонной/зданием скрывается.
       // Склеиваем скалы, лианы и поверхность островов в один статичный слой.
       cx.setTransform(1, 0, 0, 1, 0, 0);
       cx.drawImage(tops, 0, 0);
@@ -15051,13 +15157,6 @@ Object.assign(Renderer.prototype, {
         const bb = rv.bbox;
         if (bb.x1 < b.left - 26 || bb.x0 > b.right + 26 || bb.y1 < b.top - 26 || bb.y0 > b.bottom + 130) continue;
         this.drawRiver(ctx, rv, time);
-      }
-    }
-    if (map.peaks && map.peaks.length) {
-      for (const p of map.peaks) {
-        const px = (p.x + 0.5) * TILE, py = (p.y + 0.5) * TILE;
-        if (px < b.left - 70 || px > b.right + 70 || py < b.top - 90 || py > b.bottom + 90) continue;
-        this.drawPeak(ctx, p, time);
       }
     }
     if (map.rivers && map.rivers.length) {
@@ -16652,6 +16751,102 @@ Object.assign(Renderer.prototype, {
    ЛЕСА: покачивающиеся деревья разных пород (ель, лиственные, золотые, светящиеся, древние)
    ========================================================================== */
 Object.assign(Renderer.prototype, {
+  /** Границы спрайта дерева относительно точки опоры (в мировых пикселях). */
+  _treeSpriteBounds(tr) {
+    const s = tr.s || 1;
+    if (tr.kind === 'elder') return [-19 * s, -39 * s, 19 * s, 7 * s];
+    if (tr.kind === 'fern') return [-16 * s, -30 * s, 16 * s, 7 * s];
+    if (tr.kind === 'pine') return [-13 * s, -28 * s, 13 * s, 7 * s];
+    if (tr.kind === 'spirit') return [-21 * s, -37 * s, 21 * s, 7 * s];
+    return [-13 * s, -27 * s, 13 * s, 7 * s];
+  },
+
+  /** Ленивый запечённый спрайт дерева: рисуется один раз при первом попадании в кадр. */
+  _ensureTreeSprite(tr) {
+    if (tr._treeSprite !== undefined) return tr._treeSprite;
+    try {
+      const bnd = this._treeSpriteBounds(tr);
+      const left = bnd[0], top = bnd[1], right = bnd[2], bottom = bnd[3];
+      const w = Math.max(1, right - left), h = Math.max(1, bottom - top);
+      const res = Math.min(4, Math.max(2, (this.dpr || 1) * ZOOM_MAX));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.ceil(w * res));
+      c.height = Math.max(1, Math.ceil(h * res));
+      const x = c.getContext('2d');
+      x.scale(res, res);
+      x.translate(-left, -top);
+      const q = Object.assign({}, tr, { x: 0, y: 0 });
+      this.drawTree(x, q, 0);
+      tr._treeSprite = { canvas: c, ox: tr.x + left, oy: tr.y + top, w, h };
+    } catch (err) {
+      tr._treeSprite = null;
+    }
+    return tr._treeSprite;
+  },
+
+  drawTreeSprite(ctx, tr, time) {
+    const spr = this._ensureTreeSprite(tr);
+    if (spr && spr.canvas) { ctx.drawImage(spr.canvas, spr.ox, spr.oy, spr.w, spr.h); return; }
+    this.drawTree(ctx, tr, time);
+  },
+
+  /** Общий проход по глубине: сортирует по нижней точке опоры все высокие объекты и юнитов. */
+  drawDepthSorted(ctx, time, zoom, b) {
+    const game = this.game, map = game.map;
+    const items = [];
+    const trees = map.trees || [];
+    for (const tr of trees) {
+      const s = tr.s || 1;
+      const hw = (tr.kind === 'elder' ? 21 : (tr.kind === 'fern' ? 18 : (tr.kind === 'spirit' ? 22 : 15))) * s;
+      if (tr.x < b.left - hw || tr.x > b.right + hw) continue;
+      const topH = (tr.kind === 'elder' ? 41 : (tr.kind === 'fern' ? 32 : (tr.kind === 'spirit' ? 39 : 30))) * s;
+      if (tr.y < b.top - 10 || tr.y > b.bottom + topH) continue;
+      if (tr.kind && tr.kind.indexOf('prop_') === 0) items.push({ y: tr.y, kind: 'prop', obj: tr });
+      else items.push({ y: tr.y, kind: 'tree', obj: tr });
+    }
+    if (map.peaks && map.peaks.length) {
+      for (const p of map.peaks) {
+        const px = (p.x + 0.5) * TILE, py = (p.y + 0.5) * TILE;
+        if (px < b.left - 80 || px > b.right + 80 || py < b.top - 100 || py > b.bottom + 100) continue;
+        items.push({ y: py, kind: 'peak', obj: p });
+      }
+    }
+    for (const bd of game.buildings) {
+      if (!bd.alive) continue;
+      const r = bd.rect;
+      if (r.x > b.right + 70 || r.x + r.w < b.left - 70 || r.y > b.bottom + 50 || r.y + r.h < b.top - 100) continue;
+      items.push({ y: r.y + r.h, kind: 'building', obj: bd });
+    }
+    if (game.obelisks && game.obelisks.length) {
+      for (const ob of game.obelisks) {
+        if (ob.x < b.left - 60 || ob.x > b.right + 60 || ob.y < b.top - 80 || ob.y > b.bottom + 60) continue;
+        items.push({ y: ob.y, kind: 'obelisk', obj: ob });
+      }
+    }
+    for (const u of game.units) {
+      if (!u.alive || u.carriedBy || u.sacrificed || u.falling) continue;
+      if (u.x < b.left - 100 || u.x > b.right + 100 || u.y < b.top - 120 || u.y > b.bottom + 100) continue;
+      items.push({ y: u.y, kind: 'unit', obj: u });
+    }
+    const deaths = (game.effects && game.effects.deaths) || [];
+    for (const d of deaths) {
+      if (time - d.born >= d.ttl) continue;
+      items.push({ y: d.y, kind: 'death', obj: d });
+    }
+    items.sort((a, b2) => a.y - b2.y);
+    for (const it of items) {
+      switch (it.kind) {
+        case 'tree': this.drawTreeSprite(ctx, it.obj, time); break;
+        case 'prop': this.drawProp(ctx, it.obj, time); break;
+        case 'peak': this.drawPeak(ctx, it.obj, time); break;
+        case 'building': this.drawBuilding(ctx, it.obj, time, zoom); break;
+        case 'obelisk': this.drawAncientObelisk(ctx, it.obj, time); break;
+        case 'unit': this.drawUnit(ctx, it.obj, time, zoom); break;
+        case 'death': this.drawUnitDeathGhost(ctx, it.obj, time, zoom); break;
+      }
+    }
+  },
+
   drawForests(ctx, time, b) {
     const map = this.game.map;
     const trees = map.trees;
@@ -22646,8 +22841,9 @@ Object.assign(Renderer.prototype, {
       ctx.fillStyle = hexToRgba('#b9ff7a', 0.5);
       for (const dx of [-14.8, -11.6, -8.8]) { ctx.beginPath(); ctx.arc(cx + dx, cy + 12.6, 0.9, 0, TAU); ctx.fill(); }
     } else if (k === 'outpost') {
-      // Ящики, антенный диск и крепёж бункера.
+      // Флагшток с растяжкой, ящики, антенный диск и крепёж бункера.
       const active = !!b.outpostActive;
+      this.detailCable(ctx, cx - 8, cy - 23, cx - 15.2, cy + 8.4, 2.4, 'rgba(196, 214, 234, 0.55)', 0.75);
       fillRoundRect(ctx, cx + 9.2, cy + 6, 6.4, 6.4, 1.6, '#2a3f56', 'rgba(4, 10, 20, 0.8)', 0.75);
       ctx.fillStyle = col.main; ctx.fillRect(cx + 9.6, cy + 9.2, 5.6, 1.3);
       ctx.strokeStyle = 'rgba(230, 244, 255, 0.65)'; ctx.lineWidth = 0.7;
@@ -24204,6 +24400,32 @@ Object.assign(Renderer.prototype, {
     ctx.setLineDash(active ? [] : [4, 4]);
     ctx.beginPath(); ctx.ellipse(cx, cy + 9.5, 16, 8, 0, 0, TAU); ctx.stroke();
     ctx.setLineDash([]);
+    // Флагшток с фракционным полотнищем (активный Аванпост — цветной флаг со звездой)
+    {
+      const px = cx - 8, baseY = cy + 6, topY = cy - 24;
+      ctx.strokeStyle = '#bacbdb'; ctx.lineWidth = 2.2; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(px, baseY); ctx.lineTo(px, topY); ctx.stroke();
+      ctx.fillStyle = col.light;
+      ctx.beginPath(); ctx.arc(px, topY - 1.5, 2.2, 0, TAU); ctx.fill();
+      const wav = Math.sin(time * 0.005 + (b.id || 0)) * 1.8;
+      const wav2 = Math.sin(time * 0.007 + (b.id || 0) * 1.4 + 1.1) * 1.1;
+      ctx.beginPath();
+      ctx.moveTo(px + 1, topY + 1);
+      ctx.quadraticCurveTo(px + 9, topY + 1 + wav, px + 18, topY + 3 - wav + wav2 * 0.4);
+      ctx.lineTo(px + 18, topY + 12 - wav + wav2 * 0.4);
+      ctx.quadraticCurveTo(px + 9, topY + 10 + wav, px + 1, topY + 10);
+      ctx.closePath();
+      if (active) {
+        const fg = ctx.createLinearGradient(px, topY, px + 18, topY + 12);
+        fg.addColorStop(0, col.light); fg.addColorStop(0.5, col.main); fg.addColorStop(1, col.dark);
+        ctx.fillStyle = fg; ctx.globalAlpha = 0.95;
+      } else {
+        ctx.fillStyle = '#5f7089'; ctx.globalAlpha = 0.55;
+      }
+      ctx.fill(); ctx.globalAlpha = 1;
+      ctx.strokeStyle = active ? col.light : 'rgba(180, 200, 225, 0.4)'; ctx.lineWidth = 0.9; ctx.stroke();
+      if (active) drawStarShape(ctx, px + 9, topY + 5.5, 3, 1.3, 4, 0.2, '#fff6d8', null);
+    }
     // Бункер-основание
     const bg = ctx.createLinearGradient(cx - 10, cy - 6, cx + 12, cy + 13);
     bg.addColorStop(0, active ? '#a7bdd4' : '#76879d'); bg.addColorStop(0.45, '#556b86'); bg.addColorStop(1, '#243750');
@@ -24953,19 +25175,22 @@ Object.assign(Renderer.prototype, {
     items.sort((a, b) => a.y - b.y);
     for (const it of items) {
       if (it.unit) { this.drawUnit(ctx, it.unit, time, zoom); continue; }
-      const d = it.death;
-      const p = clamp((time - d.born) / d.ttl, 0, 1);
-      const cx = d.x, cy = d.y - (d.isAir ? 7 : 2);
-      ctx.save();
-      ctx.globalAlpha = (1 - p) * (1 - p * 0.35);
-      ctx.translate(cx, cy - p * (d.isAir ? 12 : 5));
-      ctx.rotate((d.isAir ? 0.55 : 0.24) * p * (d.facing || 1));
-      const sc = 1 - 0.34 * p;
-      ctx.scale(sc, sc);
-      ctx.translate(-cx, -cy);
-      this.drawUnit(ctx, d, time, zoom);
-      ctx.restore();
+      this.drawUnitDeathGhost(ctx, it.death, time, zoom);
     }
+  },
+
+  drawUnitDeathGhost(ctx, d, time, zoom) {
+    const p = clamp((time - d.born) / d.ttl, 0, 1);
+    const cx = d.x, cy = d.y - (d.isAir ? 7 : 2);
+    ctx.save();
+    ctx.globalAlpha = (1 - p) * (1 - p * 0.35);
+    ctx.translate(cx, cy - p * (d.isAir ? 12 : 5));
+    ctx.rotate((d.isAir ? 0.55 : 0.24) * p * (d.facing || 1));
+    const sc = 1 - 0.34 * p;
+    ctx.scale(sc, sc);
+    ctx.translate(-cx, -cy);
+    this.drawUnit(ctx, d, time, zoom);
+    ctx.restore();
   },
 
   unitBarTop(u) {

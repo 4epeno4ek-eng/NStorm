@@ -95,6 +95,9 @@ HTML-файле — без сборщиков, внешних библиотек
 | [![Было: простые декорации](docs/graphics/decor_before.jpg)](docs/graphics/decor_before.jpg) | [![Стало: детальные декорации и гейзеры](docs/graphics/decor_after.jpg)](docs/graphics/decor_after.jpg) |
 | **Простые фоновые камни и падающая звезда.** Плоские обломки и тонкий штрих-метеор. | **Детальные осколки и метеоры.** Слои породы, трещины, мох, хвойники и кристаллы на обломках; метеоры с многослойным хвостом, искрами и второй искрой-спутником. |
 | [![Было: простые фоновые камни и тонкая падающая звезда](docs/graphics/debris_before.jpg)](docs/graphics/debris_before.jpg) | [![Стало: детальные фоновые осколки и метеоры](docs/graphics/debris_after.jpg)](docs/graphics/debris_after.jpg) |
+| [![Было: размытые облачные пятна](docs/graphics/clouds_before.jpg)](docs/graphics/clouds_before.jpg) | [![Стало: объёмные детальные облака](docs/graphics/clouds_after.jpg)](docs/graphics/clouds_after.jpg) |
+| [![Было: юниты поверх деревьев и колонн](docs/graphics/depth_before.jpg)](docs/graphics/depth_before.jpg) | [![Стало: юниты скрываются за деревьями и колоннами](docs/graphics/depth_after.jpg)](docs/graphics/depth_after.jpg) |
+| [![Было: Аванпосты без флагов](docs/graphics/flags_before.jpg)](docs/graphics/flags_before.jpg) | [![Стало: Аванпосты с фракционными флагами](docs/graphics/flags_after.jpg)](docs/graphics/flags_after.jpg) |
 
 Полный журнал: [docs/GRAPHICS_JOURNAL.md](docs/GRAPHICS_JOURNAL.md) — там же кромки островов,
 лианы и леса, юниты и строения.
