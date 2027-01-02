@@ -358,6 +358,8 @@ button { font-family: inherit; }
 .bridge-snap-row .gfx-toggle,
 .fog-option-row .gfx-toggle { width: 100%; border-color: rgba(110, 170, 240, 0.2); background: rgba(10, 22, 46, 0.45); }
 .fog-option-row { display: block; margin-top: 8px; }
+/* В опциях с титульного экрана туман уже выбирается в правилах партии — здесь он не нужен. */
+#pauseBadge.from-title .fog-option-row { display: none; }
 .gfx-toggle {
   /* Все тумблеры — одинаковой высоты (даже если подпись в две строки) */
   display: flex; align-items: center; gap: 6px; height: 36px; padding: 3px 6px; border-radius: 7px; border: 1px solid transparent;
@@ -862,13 +864,26 @@ button { font-family: inherit; }
 .title-opt.active span { color: #d5ecff; }
 .enemies-options .title-opt { min-width: 64px; padding: 6px 4px 6px; }
 .enemies-options .title-opt b { font-size: 19px; }
-.diff-options { gap: 5px; flex-wrap: nowrap; }
+.diff-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
 .diff-chip {
-  flex: 1 1 0; min-width: 0; padding: 4px 4px; border-radius: 8px; cursor: pointer;
+  min-width: 0; padding: 4px 4px; border-radius: 8px; cursor: pointer;
   font-family: inherit; font-size: 9.5px; font-weight: 800; letter-spacing: 0.2px; line-height: 1.15; white-space: nowrap;
   color: #8ea9ce; background: rgba(8, 16, 34, 0.7); border: 1px solid rgba(100, 140, 200, 0.24);
   transition: background 0.12s, border-color 0.12s, color 0.12s, box-shadow 0.12s;
 }
+.ai-tune { margin-top: 5px; border-top: 1px solid rgba(100, 150, 220, 0.14); padding-top: 4px; }
+.ai-tune summary {
+  cursor: pointer; list-style: none; font-size: 8.6px; font-weight: 800; letter-spacing: 0.5px;
+  color: #8fb8e4; user-select: none; display: flex; align-items: center; gap: 5px;
+}
+.ai-tune summary::-webkit-details-marker { display: none; }
+.ai-tune summary::before { content: '▸'; font-size: 8px; color: #63c9f2; transition: transform 0.12s; }
+.ai-tune[open] summary::before { transform: rotate(90deg); }
+.ai-tune summary:hover { color: #d5edff; }
+.ai-tune .ai-tune-rows { display: flex; flex-direction: column; gap: 3px; margin-top: 4px; }
+.ai-tune .island-range-row { height: 19px; gap: 6px; }
+.ai-tune .island-range-row label { flex: 0 0 104px; font-size: 8.1px; }
+.ai-tune .island-range-row .title-val { flex: 0 0 36px; font-size: 8.8px; }
 .diff-chip:hover { border-color: rgba(120, 210, 255, 0.55); color: #dbeaff; }
 .diff-chip.active {
   color: #fff; border-color: var(--p);
@@ -1259,6 +1274,12 @@ button { font-family: inherit; }
   #titleModal .island-range-row .title-val { flex: 0 0 18px; font-size: 8.8px; }
   #titleModal .title-range { height: 16px; }
   #titleModal .diff-chip { padding: 5px 3px; font-size: 8.8px; border-radius: 7px; }
+  #titleModal .ai-tune { margin-top: 3px; padding-top: 2px; }
+  #titleModal .ai-tune summary { font-size: 8px; }
+  #titleModal .ai-tune .ai-tune-rows { gap: 1px; margin-top: 2px; }
+  #titleModal .ai-tune .island-range-row { height: 18px; }
+  #titleModal .ai-tune .island-range-row label { flex: 0 0 88px; font-size: 8px; }
+  #titleModal .ai-tune .island-range-row .title-val { flex: 0 0 30px; font-size: 8.6px; }
   #titleModal .title-note { font-size: 8px; line-height: 1.25; margin-top: 3px; }
   #titleModal .color-row { gap: 5px; flex-wrap: nowrap; }
   #titleModal .color-swatch { width: 27px; height: 27px; padding: 2px; border-radius: 7px; }
@@ -1315,6 +1336,12 @@ button { font-family: inherit; }
   #titleModal .island-range-row .title-val { flex: 0 0 14px; font-size: 7.5px; }
   #titleModal .title-range { height: 13px; }
   #titleModal .diff-chip { padding: 3px 2px; font-size: 7.4px; border-radius: 6px; }
+  #titleModal .ai-tune { margin-top: 2px; padding-top: 1px; }
+  #titleModal .ai-tune summary { font-size: 6.8px; }
+  #titleModal .ai-tune .ai-tune-rows { gap: 0; margin-top: 1px; }
+  #titleModal .ai-tune .island-range-row { height: 14px; }
+  #titleModal .ai-tune .island-range-row label { flex: 0 0 76px; font-size: 6.7px; }
+  #titleModal .ai-tune .island-range-row .title-val { flex: 0 0 26px; font-size: 7.2px; }
   #titleModal .title-note { font-size: 6.8px; line-height: 1.18; margin-top: 2px; }
   #titleModal .color-row { gap: 3px; flex-wrap: nowrap; }
   #titleModal .color-swatch { width: 18px; height: 18px; padding: 1px; border-radius: 6px; }
@@ -1509,7 +1536,7 @@ button { font-family: inherit; }
             <label>Проверка громкости</label>
             <button id="volTest" class="mini-btn" type="button">Проиграть звук</button>
           </div>
-          <p class="pause-note">Графика и туман войны применяются сразу. Настройки графики, звука и тумана войны запоминаются для следующих запусков.</p>
+          <p class="pause-note" id="pauseProcessNote">Графика и туман войны применяются сразу. Настройки графики, звука и тумана войны запоминаются для следующих запусков.</p>
           <div class="bridge-snap-row">
             <button class="gfx-toggle" id="bridgeSnapToggle" type="button" title="Автоматически подбирать и показывать ближайшее допустимое место для элемента моста при касании карты"><span class="tg-check"></span>Автопривязка мостов</button>
           </div>
@@ -1639,11 +1666,39 @@ button { font-family: inherit; }
           </div>
           <h3 style="margin-top:9px">Сложность ИИ <span class="title-val" id="titleDifficultyVal">Обычная</span></h3>
           <div class="title-options diff-options" id="titleDifficulty">
+            <button class="diff-chip" data-difficulty="peaceful" type="button" title="Мирный ИИ: почти не строит оружие, развивается медленно, не нападает и не трогает нейтральные острова">Мирная</button>
             <button class="diff-chip" data-difficulty="relaxed" type="button" title="ИИ почти не нападает, медленно развивается и не охотится за вашим Жрецом">Спокойная</button>
             <button class="diff-chip" data-difficulty="normal" type="button" title="Прежнее поведение ИИ">Обычная</button>
             <button class="diff-chip" data-difficulty="hard" type="button" title="ИИ быстрее думает, строит больше пушек и раньше тянется к вашей базе">Агрессивная</button>
+            <button class="diff-chip" data-difficulty="expert" type="button" title="ИИ думает чаще, плотнее обороняется и сразу ищет путь к вашей базе">Эксперт</button>
+            <button class="diff-chip" data-difficulty="insane" type="button" title="Максимальный напор: очень частые решения, много пушек и ранний штурм базы">Безумная</button>
           </div>
-          <p class="title-note">Каждый противник — отдельная фракция ИИ. Сложность определяет его напор: от спокойного соседа до агрессивного соперника.</p>
+          <p class="title-note" id="titleDifficultyNote">Каждый противник — отдельная фракция ИИ. Сложность определяет его напор: от спокойного соседа до агрессивного соперника.</p>
+          <details class="ai-tune" id="titleAiTune">
+            <summary>Тонкая настройка ИИ</summary>
+            <div class="ai-tune-rows">
+              <div class="island-range-row">
+                <label for="titleAiTempo" title="Как часто ИИ принимает решения. 50% — вдвое медленнее, 200% — вдвое быстрее выбранного пресета">Скорость решений</label>
+                <input id="titleAiTempo" class="title-range" type="range" min="50" max="200" step="5" value="100" aria-label="Скорость решений ИИ">
+                <span class="title-val" id="titleAiTempoVal">100%</span>
+              </div>
+              <div class="island-range-row">
+                <label for="titleAiAggro" title="Напор атак: 0% — ИИ только обороняется, 100% — как в пресете, 200% — чаще нападает, захватывает Жреца и охотится за ним">Напор атак</label>
+                <input id="titleAiAggro" class="title-range" type="range" min="0" max="200" step="5" value="100" aria-label="Напор атак ИИ">
+                <span class="title-val" id="titleAiAggroVal">100%</span>
+              </div>
+              <div class="island-range-row">
+                <label for="titleAiDefense" title="Сколько пушек, стен и ПВО строит ИИ, а также размер гарнизонов на островах. 0% — без обороны, 200% — вдвое больше">Оборона</label>
+                <input id="titleAiDefense" class="title-range" type="range" min="0" max="200" step="5" value="100" aria-label="Оборона ИИ">
+                <span class="title-val" id="titleAiDefenseVal">100%</span>
+              </div>
+              <div class="island-range-row">
+                <label for="titleAiExpansion" title="Сколько нейтральных островов ИИ может освоить. «∞» — без ограничения; 0 — не расширяется на нейтральные острова">Лимит островов</label>
+                <input id="titleAiExpansion" class="title-range" type="range" min="0" max="4" step="1" value="4" aria-label="Лимит островов для ИИ">
+                <span class="title-val" id="titleAiExpansionVal">∞</span>
+              </div>
+            </div>
+          </details>
         </section>
         <section class="title-block" id="titleColorsBlock">
           <h3>Цвет игрока <span class="title-val" id="titlePlayerColorVal">Лазурный Орден</span></h3>
@@ -1717,9 +1772,12 @@ button { font-family: inherit; }
           </label>
           <label>Сложность ИИ (кооп)
             <select id="mpDifficulty">
+              <option value="peaceful">Мирная</option>
               <option value="relaxed">Спокойная</option>
               <option value="normal">Обычная</option>
               <option value="hard">Агрессивная</option>
+              <option value="expert">Эксперт</option>
+              <option value="insane">Безумная</option>
             </select>
           </label>
           <label>Форма карты
@@ -1804,7 +1862,7 @@ button { font-family: inherit; }
             <li>Скейтер быстр, но хрупок; Краб регенерирует вне боя; Балф медленный, но бронированный (35% сопротивления). Если транспортник с Жрецом погибает, Жрец падает и снова оглушён на 20 секунд.</li>
             <li>Мосты: фигуры из 3–4 клеток, только над бездной вплотную к острову или мосту, 10 энергии за клетку. По умолчанию — не дальше 6 тайлов от острова, иначе обрушение через 2,5 секунды. На титульном экране правило можно <b>отключить</b> — тогда мост можно вести сколь угодно далеко.</li>
             <li>На <b>своих мостах</b> можно строить постройки и башни прямо в воздухе (кроме Генератора и Аванпоста) — если мост соединён с Алтарём или Аванпостом. Юниты по такому мосту проходят; если клетка моста обрушится, постройка на ней погибнет.</li>
-            <li><b>Титульный экран:</b> перед боем выбираются размер карты (малая 40×30 — как в классике, средняя 75×36 — в 2,25 раза больше и вытянута по горизонтали, большая 90×45 — ещё в 1,5 раза больше средней; на большой карте до трёх биомов, на средней — до двух), <b>минимальный и максимальный размер генерируемых островов</b> (ползунки 5–16 клеток: каждый остров получает размер случайно в этом диапазоне, домашние — не меньше 6×6, а размер ограничивается ячейкой карты), <b>число островов</b> (ползунок: сколько всего островов сгенерировать — домашние базы + нейтральные; ограничено числом ячеек карты и числом фракций), число противников (1–4), <b>сложность ИИ</b> (Спокойная — ИИ медленно развивается, не лезет на вашу базу и не охотится за вашим Жрецом; Обычная — прежний ИИ; Агрессивная — быстрее думает, строит больше пушек и раньше тянется к вашей базе), <b>креативный режим</b> (все стихии открыты с начала, энергия и мосты бесплатны, лимита построек нет, противники не атакуют — удобно посмотреть все постройки и технологии), цвет вашего Ордена (всегда вручную, любой из шести) и <b>отдельный цвет для каждого противника</b> (или переключатель «Случайные цвета противников» — тогда при старте каждый ИИ получает случайную палитру, не совпадающую с вашей), <b>стартовые стихии</b> — отдельно для себя и для каждого противника (Солнце открыто всегда, Ветер/Дождь/Гром можно включить или выключить), а также правило лимита мостов. Карта и острова каждый раз генерируются заново; кнопка «В главное меню» в меню (P / F10 / Esc или «Меню» вверху) и «Настройки старта» после матча возвращают к выбору. Кнопка <b>«Сетевая игра»</b> на титульном экране запускает P2P-матч через интернет (WebRTC, без сервера): хост создаёт код, гость вставляет его и присылает обратно код ответа. Есть режимы <b>«Игрок против игрока»</b> (1 на 1) и <b>«Кооператив»</b> (гость управляет стороной хоста вместе с ним против ИИ). В окне сетевой игры хост настраивает размер и форму карты, число и размеры островов, цвета, лимит мостов и <b>туман войны</b> (включён/выключен); там же в меню — настройки графики (качество, разрешение, облачность фона, светлячки, облака, обломки, свечение), громкость звуков и переключатель тумана войны.</li>
+            <li><b>Титульный экран:</b> перед боем выбираются размер карты (малая 40×30 — как в классике, средняя 75×36 — в 2,25 раза больше и вытянута по горизонтали, большая 90×45 — ещё в 1,5 раза больше средней; на большой карте до трёх биомов, на средней — до двух), <b>минимальный и максимальный размер генерируемых островов</b> (ползунки 5–16 клеток: каждый остров получает размер случайно в этом диапазоне, домашние — не меньше 6×6, а размер ограничивается ячейкой карты), <b>число островов</b> (ползунок: сколько всего островов сгенерировать — домашние базы + нейтральные; ограничено числом ячеек карты и числом фракций), число противников (1–4), <b>сложность ИИ</b> (шесть пресетов: Мирная, Спокойная, Обычная, Агрессивная, Эксперт и Безумная — от пассивного соседа до почти мгновенных решений и раннего штурма; в раскрывающейся «Тонкой настройке ИИ» отдельно регулируются скорость решений 50–200%, напор атак 0–200%, оборона 0–200% и лимит осваиваемых островов 0–3 или без ограничения), <b>креативный режим</b> (все стихии открыты с начала, энергия и мосты бесплатны, лимита построек нет, противники не атакуют — удобно посмотреть все постройки и технологии), цвет вашего Ордена (всегда вручную, любой из шести) и <b>отдельный цвет для каждого противника</b> (или переключатель «Случайные цвета противников» — тогда при старте каждый ИИ получает случайную палитру, не совпадающую с вашей), <b>стартовые стихии</b> — отдельно для себя и для каждого противника (Солнце открыто всегда, Ветер/Дождь/Гром можно включить или выключить), а также правило лимита мостов. Карта и острова каждый раз генерируются заново; кнопка «В главное меню» в меню (P / F10 / Esc или «Меню» вверху) и «Настройки старта» после матча возвращают к выбору. Кнопка <b>«Сетевая игра»</b> на титульном экране запускает P2P-матч через интернет (WebRTC, без сервера): хост создаёт код, гость вставляет его и присылает обратно код ответа. Есть режимы <b>«Игрок против игрока»</b> (1 на 1) и <b>«Кооператив»</b> (гость управляет стороной хоста вместе с ним против ИИ). В окне сетевой игры хост настраивает размер и форму карты, число и размеры островов, цвета, лимит мостов и <b>туман войны</b> (включён/выключен); там же в меню — настройки графики (качество, разрешение, облачность фона, светлячки, облака, обломки, свечение), громкость звуков и переключатель тумана войны.</li>
             <li><b>Туман войны</b> включается и выключается на титульном экране, в меню паузы и в окне сетевой игры. Неразведанные земли скрыты; каждый ваш юнит и постройка открывают обзор вокруг себя (у быстрых и воздушных разведчиков он больше, у тяжёлых сборщиков и стен — меньше), а уже разведанная территория остаётся на карте в полумраке. Вражеские юниты видны только в текущем обзоре, вражеские постройки и мосты остаются в памяти карты, но без подробностей; миникарта и подсказки подчиняются тому же туману. ИИ по-прежнему видит всю карту.</li>
             <li>В FFA на нейтральных островах и базах врагов можно строить свои Аванпосты; все чужие фракции — враги, но и ИИ воюют друг с другом. Цвета фракций на карте и в HUD совпадают с выбранными на титульном экране; у каждого противника — своя раскраска и своё имя (Багровые, Изумрудные, Янтарные и т. д.).</li>
             <li><b>Генератор карт</b> учитывает правило 6 тайлов: раскладка островов подбирается так, чтобы каждый остров можно было соединить с остальными реально строящимися мостами из фигур, не нарушая лимит «6 тайлов от острова» (даже если в партии это правило отключено).</li>
@@ -2043,28 +2101,108 @@ const GENERATOR_MAX_ORBS = 3;
 const AI_FACTION_KEYS = ['ai', 'ai2', 'ai3', 'ai4'];
 const MAX_ENEMIES = 4;
 // Режимы сложности: определяют, как быстро и агрессивно действуют ИИ.
-// normal — прежнее поведение; relaxed — спокойный сосед; hard — быстрый и агрессивный.
+// normal — прежнее поведение; мирная/спокойная — пассивные соседи; агрессивная/эксперт/безумная — напор.
 const AI_DIFFICULTIES = {
+  peaceful: {
+    key: 'peaceful', name: 'Мирная',
+    desc: 'Мирный ИИ почти не строит оружие, медленно развивается, не нападает и не осваивает нейтральные острова.',
+    thinkInterval: 5400, firstThink: 3600,
+    garrisonNeed: 0, defenseWeapons: 1, wallsNeed: 0, aaMax: 0,
+    expansionCap: 1, attackBases: false, capture: false, stealOrbs: false, rushPlayer: false
+  },
   relaxed: {
     key: 'relaxed', name: 'Спокойная',
+    desc: 'Спокойный ИИ не спешит, почти не нападает и не охотится за вашим Жрецом.',
     thinkInterval: 3800, firstThink: 2600,
     garrisonNeed: 0, defenseWeapons: 1, wallsNeed: 1, aaMax: 1,
     expansionCap: 2, attackBases: false, capture: false, stealOrbs: false, rushPlayer: false
   },
   normal: {
     key: 'normal', name: 'Обычная',
+    desc: 'Обычный ИИ развивается, обороняется и нападает, но не устраивает ранний штурм вашей базы.',
     thinkInterval: 1700, firstThink: 700,
     garrisonNeed: 2, defenseWeapons: 2, wallsNeed: 2, aaMax: 2,
     expansionCap: Infinity, attackBases: true, capture: true, stealOrbs: true, rushPlayer: false
   },
   hard: {
     key: 'hard', name: 'Агрессивная',
+    desc: 'Агрессивный ИИ быстрее думает, строит больше пушек и раньше тянется к вашей базе.',
     thinkInterval: 1100, firstThink: 450,
     garrisonNeed: 3, defenseWeapons: 3, wallsNeed: 2, aaMax: 3,
     expansionCap: Infinity, attackBases: true, capture: true, stealOrbs: true, rushPlayer: true
+  },
+  expert: {
+    key: 'expert', name: 'Эксперт',
+    desc: 'Эксперт думает чаще, плотнее обороняется, держит гарнизоны и с ранних минут ищет пути к вашей базе.',
+    thinkInterval: 850, firstThink: 300,
+    garrisonNeed: 3, defenseWeapons: 3, wallsNeed: 3, aaMax: 3,
+    expansionCap: Infinity, attackBases: true, capture: true, stealOrbs: true, rushPlayer: true
+  },
+  insane: {
+    key: 'insane', name: 'Безумная',
+    desc: 'Безумный ИИ принимает решения почти мгновенно, застраивает острова пушками и сразу начинает штурм.',
+    thinkInterval: 620, firstThink: 200,
+    garrisonNeed: 4, defenseWeapons: 4, wallsNeed: 3, aaMax: 4,
+    expansionCap: Infinity, attackBases: true, capture: true, stealOrbs: true, rushPlayer: true
   }
 };
-const AI_DIFFICULTY_ORDER = ['relaxed', 'normal', 'hard'];
+const AI_DIFFICULTY_ORDER = ['peaceful', 'relaxed', 'normal', 'hard', 'expert', 'insane'];
+const AI_TUNING_LIMITS = { tempo: [50, 200], aggression: [0, 200], defense: [0, 200], expansion: [0, 4] };
+
+/** Значения ползунков тонкой настройки по умолчанию для выбранного пресета. */
+function aiDefaultTuning(diffKey) {
+  const d = AI_DIFFICULTIES[diffKey] || AI_DIFFICULTIES.normal;
+  return {
+    tempo: 100, aggression: 100, defense: 100,
+    expansion: Number.isFinite(d.expansionCap) ? clamp(Math.round(d.expansionCap), 0, 4) : 4
+  };
+}
+
+/** Приводит пользовательскую тонкую настройку ИИ к безопасным целым значениям. */
+function normalizeAiTuning(diffKey, raw) {
+  const def = aiDefaultTuning(diffKey);
+  const r = raw && typeof raw === 'object' ? raw : {};
+  const pick = (key) => {
+    const n = Number(r[key]);
+    if (!Number.isFinite(n)) return def[key];
+    const lim = AI_TUNING_LIMITS[key] || [0, 200];
+    return clamp(Math.round(n), lim[0], lim[1]);
+  };
+  return { tempo: pick('tempo'), aggression: pick('aggression'), defense: pick('defense'), expansion: pick('expansion') };
+}
+
+/** Итоговый профиль ИИ: пресет + тонкая настройка (темп, напор, оборона, лимит островов). */
+function resolveAiDifficulty(options) {
+  const key = (options && AI_DIFFICULTIES[options.difficulty]) ? options.difficulty : 'normal';
+  const base = AI_DIFFICULTIES[key];
+  const tuning = normalizeAiTuning(key, options && options.aiTuning);
+  const tempo = tuning.tempo / 100;
+  const aggr = tuning.aggression / 100;
+  const def = tuning.defense / 100;
+  let attackBases, capture, stealOrbs, rushPlayer;
+  if (aggr < 1) {
+    attackBases = base.attackBases && aggr >= 0.25;
+    capture = base.capture && aggr >= 0.35;
+    stealOrbs = base.stealOrbs && aggr >= 0.45;
+    rushPlayer = base.rushPlayer && aggr >= 0.55;
+  } else {
+    attackBases = base.attackBases || aggr >= 1.2;
+    capture = base.capture || aggr >= 1.3;
+    stealOrbs = base.stealOrbs || aggr >= 1.4;
+    rushPlayer = base.rushPlayer || aggr >= 1.6;
+  }
+  return {
+    key: base.key, name: base.name, tuning,
+    thinkInterval: Math.max(250, Math.round(base.thinkInterval / tempo)),
+    firstThink: Math.max(100, Math.round(base.firstThink / tempo)),
+    garrisonNeed: clamp(Math.round(base.garrisonNeed * def), 0, 5),
+    defenseWeapons: clamp(Math.round(base.defenseWeapons * def), 0, 5),
+    wallsNeed: clamp(Math.round(base.wallsNeed * def), 0, 4),
+    aaMax: clamp(Math.round(base.aaMax * def), 0, 5),
+    expansionCap: tuning.expansion >= 4 ? Infinity : tuning.expansion,
+    attackBases, capture, stealOrbs, rushPlayer
+  };
+}
 // Активный список фракций текущей партии (перестраивается в Game.newGame).
 let FACTION_KEYS = ['player', 'ai'];
 
@@ -7293,7 +7431,7 @@ class Game {
     this.mpGuestIceBridge = null;
     this.pendingGuestChoice = false;
     this._mpFromGuest = false;
-    this.options = { size: 'small', playerColor: 'azure', enemyColors: ['crimson', 'emerald', 'amber', 'violet'], enemies: 1, randomColors: false, bridgeLimit: true, difficulty: 'normal', creative: false, fog: true };
+    this.options = { size: 'small', playerColor: 'azure', enemyColors: ['crimson', 'emerald', 'amber', 'violet'], enemies: 1, randomColors: false, bridgeLimit: true, difficulty: 'normal', aiTuning: aiDefaultTuning('normal'), creative: false, fog: true };
     this.bridgeLimitEnabled = true;
     this.fogEnabled = true;
     this.fogSeen = null;
@@ -7343,7 +7481,8 @@ class Game {
   /**
    * Новая партия. options: { size: 'small'|'medium'|'large', playerColor, enemyColors: [..] (у каждого ИИ своя палитра),
    * enemyColor (старый формат — один цвет на всех ИИ), randomColors: boolean, enemies: 1..4, bridgeLimit: boolean,
-   * difficulty: 'relaxed'|'normal'|'hard', creative: boolean }.
+   * difficulty: ключ из AI_DIFFICULTIES, aiTuning: { tempo, aggression, defense, expansion },
+   * creative: boolean }.
    */
   newGame(seed, options = {}) {
     const s = (seed === undefined || seed === null || Number.isNaN(Number(seed)))
@@ -7389,6 +7528,7 @@ class Game {
     const startPlayer = pickStartExtra(chosenPlayer);
     const startEnemies = chosenEnemies.map(c => pickStartExtra(c));
     const diffKey = (typeof opts.difficulty === 'string' && AI_DIFFICULTIES[opts.difficulty]) ? opts.difficulty : 'normal';
+    const aiTuning = normalizeAiTuning(diffKey, opts.aiTuning);
     const creative = opts.creative === true;
     const fogEnabled = opts.fog !== false;
     const islandMin = clamp(Math.round(Number(opts.islandMin) || 6), 5, 16);
@@ -7399,10 +7539,11 @@ class Game {
       size: size.key, playerColor: fx.playerColor, enemyColors: fx.enemyColors.slice(),
       enemies: fx.aiKeys.length, bridgeLimit: creative ? false : (opts.bridgeLimit !== false),
       randomColors: opts.randomColors === true,
-      difficulty: diffKey, creative, islandMin, islandMax, islandCount, layout, fog: fogEnabled,
+      difficulty: diffKey, aiTuning, creative, islandMin, islandMax, islandCount, layout, fog: fogEnabled,
       startElements: { player: startPlayer.slice(), enemies: startEnemies.map(a => a.slice()) }
     };
     this.options = finalOpts;
+    this._aiDiffProfile = resolveAiDifficulty(finalOpts);
     this.aiFactions = fx.aiKeys.slice();
     this.creative = creative;
     this.bridgeLimitEnabled = finalOpts.bridgeLimit;
@@ -7850,8 +7991,8 @@ class Game {
   /** Настройки сложности для фракции ИИ ('player' → обычная). */
   aiDiff(faction) {
     if (!faction || faction === 'player') return AI_DIFFICULTIES.normal;
-    const key = (this.options && this.options.difficulty) || 'normal';
-    return AI_DIFFICULTIES[key] || AI_DIFFICULTIES.normal;
+    if (this._aiDiffProfile) return this._aiDiffProfile;
+    return resolveAiDifficulty(this.options);
   }
 
   addEnergy(faction, amount, x, y, showFloat = false) {
@@ -10954,8 +11095,7 @@ class AIController {
     this.game = game;
     this.faction = faction;
     this.enemy = 'player'; // главный противник для наведения; пересчитывается в think()
-    const dkey = (game.options && AI_DIFFICULTIES[game.options.difficulty]) ? game.options.difficulty : 'normal';
-    this.diff = AI_DIFFICULTIES[dkey];
+    this.diff = (game.aiDiff && faction !== 'player') ? game.aiDiff(faction) : resolveAiDifficulty(game.options);
     this.thinkInterval = this.diff.thinkInterval;
     this.timer = this.diff.firstThink;
     this.state = 'ECONOMY';
@@ -11181,8 +11321,9 @@ class AIController {
   tryIceRush() {
     const g = this.game, map = g.map;
     if (!this.has('ice')) return false;
-    // Только ранняя фаза (первые 3 минуты) и не «спокойный» ИИ.
-    if (g.time > 185000 && this.diff.key === 'relaxed') return false;
+    // Только ранняя фаза (первые 3 минуты) и не «спокойный»/ослабленный напор.
+    const calmIce = this.diff.key === 'relaxed' || this.diff.key === 'peaceful' || this.diff.tuning.aggression < 60;
+    if (g.time > 185000 && calmIce) return false;
     let emitters = 0;
     for (const b of g.buildings) if (b.alive && b.faction === this.faction && b.kind === 'frost_emitter') emitters++;
     if (emitters >= 2) return false;
@@ -31666,6 +31807,7 @@ class NetMP {
     const seed = ((Date.now() ^ Math.floor(Math.random() * 0x7fffffff)) >>> 0) || 1;
     const common = {
       size: o.size, bridgeLimit: o.bridgeLimit !== false, difficulty: o.difficulty || 'normal',
+      aiTuning: normalizeAiTuning(o.difficulty || 'normal', o.aiTuning),
       islandMin: o.islandMin, islandMax: o.islandMax, islandCount: o.islandCount || 0,
       layout: o.layout || 'islands',
       fog: o.fog !== false,
@@ -32222,6 +32364,10 @@ class UI {
     this.titleBridgeRule = this.$('titleBridgeRule');
     this.titleFog = this.$('titleFog');
     this.titleDifficulty = this.$('titleDifficulty');
+    this.titleAiTempo = this.$('titleAiTempo');
+    this.titleAiAggro = this.$('titleAiAggro');
+    this.titleAiDefense = this.$('titleAiDefense');
+    this.titleAiExpansion = this.$('titleAiExpansion');
     this.titleCreative = this.$('titleCreative');
     this.titleElementsNote = this.$('titleElementsNote');
     this.titleStartBtn = this.$('titleStartBtn');
@@ -32294,6 +32440,7 @@ class UI {
     this.objectiveText = this.$('objectiveText');
     this.toasts = this.$('toasts');
     this.pauseBadge = this.$('pauseBadge');
+    this.pauseProcessNote = this.$('pauseProcessNote');
     // Элементы меню паузы: настройки графики, громкость, справка, новая партия
     this.gfxPresets = this.$('gfxPresets');
     this.gfxScales = this.$('gfxScales');
@@ -32363,7 +32510,7 @@ class UI {
     this.titleOptions = {
       size: 'small', playerColor: 'azure', enemyColors: ['crimson', 'emerald', 'amber', 'violet'],
       enemies: 1, randomColors: false, bridgeLimit: true, fog: true,
-      difficulty: 'normal', creative: false, layout: 'islands',
+      difficulty: 'normal', aiTuning: aiDefaultTuning('normal'), creative: false, layout: 'islands',
       islandMin: 6, islandMax: 12, islandCount: 0,
       startElements: { player: [], enemies: [[], [], [], []] }
     };
@@ -32547,7 +32694,11 @@ class UI {
       const isCoop = this.mpLobbyMode === 'coop';
       if (kind === 'size' && this.mpSize) o.size = this.mpSize.value;
       if (kind === 'enemies' && this.mpEnemies) o.enemies = clamp(Math.round(Number(this.mpEnemies.value) || 1), 1, MAX_ENEMIES);
-      if (kind === 'difficulty' && this.mpDifficulty) o.difficulty = this.mpDifficulty.value;
+      if (kind === 'difficulty' && this.mpDifficulty) {
+        const dk = AI_DIFFICULTIES[this.mpDifficulty.value] ? this.mpDifficulty.value : 'normal';
+        o.difficulty = dk;
+        o.aiTuning = aiDefaultTuning(dk);
+      }
       if (kind === 'layout' && this.mpLayout) o.layout = MAP_LAYOUTS[this.mpLayout.value] ? this.mpLayout.value : 'islands';
       if (kind === 'fog' && this.mpFog) o.fog = !!this.mpFog.checked;
       if (kind === 'islands') {
@@ -32984,10 +33135,25 @@ class UI {
         const btn = e.target.closest ? e.target.closest('[data-difficulty]') : null;
         if (!btn || !AI_DIFFICULTIES[btn.dataset.difficulty]) return;
         this.titleOptions.difficulty = btn.dataset.difficulty;
+        this.titleOptions.aiTuning = aiDefaultTuning(btn.dataset.difficulty);
         this.game.sound.unlock(); this.game.sound.play('click');
         this.syncTitleUi();
       });
     }
+    const bindAiRange = (el, key) => {
+      if (!el) return;
+      const apply = () => {
+        const o = this.titleOptions;
+        o.aiTuning = normalizeAiTuning(o.difficulty, Object.assign({}, o.aiTuning, { [key]: Number(el.value) }));
+        this.syncTitleUi();
+      };
+      el.addEventListener('input', apply);
+      el.addEventListener('change', () => { this.game.sound.unlock(); this.game.sound.play('ui'); apply(); });
+    };
+    bindAiRange(this.titleAiTempo, 'tempo');
+    bindAiRange(this.titleAiAggro, 'aggression');
+    bindAiRange(this.titleAiDefense, 'defense');
+    bindAiRange(this.titleAiExpansion, 'expansion');
     // Палитра игрока — одна строка; палитры противников — по строке на каждого ИИ.
     if (this.titlePlayerColors) {
       this.titlePlayerColors.innerHTML = FACTION_COLOR_KEYS.map(key => this._swatchHtml(key, 'player', -1)).join('');
@@ -33088,6 +33254,8 @@ class UI {
     const n = clamp(Math.round(Number(o.enemies) || 1), 1, MAX_ENEMIES);
     const diffKey = AI_DIFFICULTIES[o.difficulty] ? o.difficulty : 'normal';
     o.difficulty = diffKey;
+    o.aiTuning = normalizeAiTuning(diffKey, o.aiTuning);
+    const tune = o.aiTuning;
     const diffInfo = AI_DIFFICULTIES[diffKey];
     const creative = !!o.creative;
     if (this.titleSize) for (const b of this.titleSize.querySelectorAll('[data-size]')) b.classList.toggle('active', b.dataset.size === o.size);
@@ -33095,6 +33263,18 @@ class UI {
     if (this.titleDifficulty) for (const b of this.titleDifficulty.querySelectorAll('[data-difficulty]')) b.classList.toggle('active', b.dataset.difficulty === diffKey);
     const dv = this.$('titleDifficultyVal');
     if (dv) dv.textContent = diffInfo.name;
+    const setAiRange = (el, val) => { if (el) el.value = String(val); };
+    setAiRange(this.titleAiTempo, tune.tempo);
+    setAiRange(this.titleAiAggro, tune.aggression);
+    setAiRange(this.titleAiDefense, tune.defense);
+    setAiRange(this.titleAiExpansion, tune.expansion);
+    const tv = this.$('titleAiTempoVal'), av = this.$('titleAiAggroVal'), dv2 = this.$('titleAiDefenseVal'), ev2 = this.$('titleAiExpansionVal');
+    if (tv) tv.textContent = tune.tempo + '%';
+    if (av) av.textContent = tune.aggression + '%';
+    if (dv2) dv2.textContent = tune.defense + '%';
+    if (ev2) ev2.textContent = tune.expansion >= 4 ? '∞' : String(tune.expansion);
+    const dn = this.$('titleDifficultyNote');
+    if (dn) dn.textContent = (diffInfo.desc || '') + ' Тонкая настройка ниже действует на всех противников.';
     if (this.titleCreative) this.titleCreative.setAttribute('aria-pressed', creative ? 'true' : 'false');
     const layoutKey = MAP_LAYOUTS[o.layout] ? o.layout : 'islands';
     o.layout = layoutKey;
@@ -33183,6 +33363,12 @@ class UI {
     if (nv) nv.textContent = n + (n === 1 ? ' противник' : 'противника');
     if (sv) sv.textContent = islands + ' островов';
     if (this.titleSummary) {
+      const baseTune = aiDefaultTuning(diffKey);
+      const tuned = tune.tempo !== baseTune.tempo || tune.aggression !== baseTune.aggression ||
+        tune.defense !== baseTune.defense || tune.expansion !== baseTune.expansion;
+      const tuneSummary = tuned
+        ? ' [темп ' + tune.tempo + '%, напор ' + tune.aggression + '%, оборона ' + tune.defense + '%, острова ' + (tune.expansion >= 4 ? '∞' : tune.expansion) + ']'
+        : '';
       const enemyNames = o.enemyColors.slice(0, n).map(k => (FACTION_PALETTES[k] || FACTION_PALETTES.crimson).short).join(', ');
       const colorNote = o.randomColors
         ? 'цвета: вы — <b>' + pPal.short + '</b>; противники — <b>случайные</b> (каждый получит свою палитру, не совпадающую с вашей)'
@@ -33201,7 +33387,7 @@ class UI {
         : ('стихии на старте: вы — <b>' + fmtEls(se.player) + '</b>; враги — ' + enemyElsNote + '.');
       const sizeRangeNote = imin === imax ? ('размер островов: <b>' + imin + ' кл.</b>') : ('острова: <b>от ' + imin + ' до ' + imax + ' кл.</b>');
       this.titleSummary.innerHTML = 'Карта: <b>' + size.desc + '</b> · островов: <b>' + islands + '</b> · ' + sizeRangeNote + ' · противников: <b>' + n + '</b> · ' +
-        'сложность ИИ: <b>' + diffInfo.name + '</b> · ' + modeNote + '.<br>' + colorNote + '.<br>' + elsNote;
+        'сложность ИИ: <b>' + diffInfo.name + tuneSummary + '</b> · ' + modeNote + '.<br>' + colorNote + '.<br>' + elsNote;
     }
     this.fitTitleCard();
   }
@@ -33719,6 +33905,9 @@ class UI {
     this.toasts.innerHTML = '';
     // Настройки старта: то, что выбрано на титульном экране (или передано явно).
     const opts = Object.assign({}, this.titleOptions, options || {});
+    if (options && options.difficulty && options.difficulty !== this.titleOptions.difficulty && !options.aiTuning) {
+      opts.aiTuning = aiDefaultTuning(options.difficulty);
+    }
     if (options && options.enemyColor && !options.enemyColors) delete opts.enemyColors; // старый формат: один цвет на всех ИИ
     if (!Array.isArray(opts.enemyColors) || opts.enemyColors.length < MAX_ENEMIES) {
       const legacy = opts.enemyColor || 'crimson';
@@ -33730,7 +33919,11 @@ class UI {
       player: Array.isArray(seIn.player) ? seIn.player.slice() : [],
       enemies: [0, 1, 2, 3].map(i => (Array.isArray(seIn.enemies) && Array.isArray(seIn.enemies[i])) ? seIn.enemies[i].slice() : [])
     };
-    this.titleOptions = Object.assign({}, opts, { enemyColors: opts.enemyColors.slice(), startElements: opts.startElements });
+    opts.aiTuning = normalizeAiTuning(opts.difficulty, opts.aiTuning);
+    this.titleOptions = Object.assign({}, opts, {
+      enemyColors: opts.enemyColors.slice(), startElements: opts.startElements,
+      aiTuning: Object.assign({}, opts.aiTuning)
+    });
     this.game.speed = 1;
     this.game.newGame(seed, opts);
     // Запоминаем фактические настройки старта (выпавшие случайные цвета врагов и очищенные стихии).
@@ -35073,6 +35266,13 @@ class UI {
     if (this.pauseBtn.title !== pauseTitle) this.pauseBtn.title = pauseTitle;
     this.pauseBadge.classList.toggle('hidden', !showMenu);
     this.pauseBadge.classList.toggle('over-title', fromTitle);
+    this.pauseBadge.classList.toggle('from-title', fromTitle);
+    if (this.pauseProcessNote) {
+      const note = fromTitle
+        ? 'Графика и звук применяются сразу и запоминаются для следующих запусков. Туман войны выбирается в правилах партии на титульном экране.'
+        : 'Графика и туман войны применяются сразу. Настройки графики, звука и тумана войны запоминаются для следующих запусков.';
+      if (this.pauseProcessNote.textContent !== note) this.pauseProcessNote.textContent = note;
+    }
     if (this.pauseResume) {
       const rl = fromTitle ? 'Закрыть' : 'Продолжить';
       if (this.pauseResume.textContent !== rl) this.pauseResume.textContent = rl;
@@ -36576,7 +36776,10 @@ function startUnitShowcase(game, ui, params) {
   }
   if (hasUrlEls) urlOpts.startElements = urlStart;
   if (params.get('bridges') === '0' || params.get('bridgelimit') === '0') urlOpts.bridgeLimit = false;
-  if (params.get('difficulty') && AI_DIFFICULTIES[params.get('difficulty')]) urlOpts.difficulty = params.get('difficulty');
+  if (params.get('difficulty') && AI_DIFFICULTIES[params.get('difficulty')]) {
+    urlOpts.difficulty = params.get('difficulty');
+    urlOpts.aiTuning = aiDefaultTuning(params.get('difficulty'));
+  }
   if (params.get('creative') === '1') urlOpts.creative = true;
   if (params.get('fog') === '0') urlOpts.fog = false;
   else if (params.get('fog') === '1') urlOpts.fog = true;
