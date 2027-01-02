@@ -106,8 +106,8 @@ Run $aapt2 @(
   '--auto-add-overlay',
   '--min-sdk-version', '24',
   '--target-sdk-version', '34',
-  '--version-code', '1',
-  '--version-name', '1.0'
+  '--version-code', '2',
+  '--version-name', '1.1'
 )
 
 Write-Host '3/5. Java и DEX (javac + d8)…'
