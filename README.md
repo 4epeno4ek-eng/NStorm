@@ -98,6 +98,7 @@ HTML-файле — без сборщиков, внешних библиотек
 | [![Было: размытые облачные пятна](docs/graphics/clouds_before.jpg)](docs/graphics/clouds_before.jpg) | [![Стало: объёмные детальные облака](docs/graphics/clouds_after.jpg)](docs/graphics/clouds_after.jpg) |
 | [![Было: юниты поверх деревьев и колонн](docs/graphics/depth_before.jpg)](docs/graphics/depth_before.jpg) | [![Стало: юниты скрываются за деревьями и колоннами](docs/graphics/depth_after.jpg)](docs/graphics/depth_after.jpg) |
 | [![Было: Аванпосты без флагов](docs/graphics/flags_before.jpg)](docs/graphics/flags_before.jpg) | [![Стало: Аванпосты с фракционными флагами](docs/graphics/flags_after.jpg)](docs/graphics/flags_after.jpg) |
+| [![Было: цветок выглядит подвешенным над юнитом](docs/graphics/flower_before.jpg)](docs/graphics/flower_before.jpg) | [![Стало: цветок растёт из земли, глубина согласована](docs/graphics/flower_after.jpg)](docs/graphics/flower_after.jpg) |
 
 Полный журнал: [docs/GRAPHICS_JOURNAL.md](docs/GRAPHICS_JOURNAL.md) — там же кромки островов,
 лианы и леса, юниты и строения.

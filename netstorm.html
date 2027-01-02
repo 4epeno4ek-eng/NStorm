@@ -4654,6 +4654,9 @@ class GameMap {
           const ly = py + TILE - 3.5;
           const stemCount = 1 + Math.floor(vrng.next() * 4); // случайно 1..4 стебля
           const clusterBase = 18 + vrng.range(0, 9) + (lush > 0.7 ? 6 : 0);
+          // Анимируем только самый длинный стебель в ~65% пучков (ровным хешем по карте):
+          // движение есть почти в каждом пучке, но в кадре двигается в 2.5 раза меньше спрайтов.
+          const animCluster = hash2(x, y, (seed & 1023) + 733 + cl * 37) < 0.65;
           for (let vi = 0; vi < stemCount; vi++) {
             // Стебли в пучке разной длины: каждый следующий длиннее предыдущего.
             const llen = Math.min(86, Math.round((clusterBase + vi * (8.5 + vrng.range(0, 4.5)) + vrng.range(0, 5)) * lenK));
@@ -4754,6 +4757,7 @@ class GameMap {
             amp: vrng.range(0.75, 1.8), ph: vrng.range(0, TAU),
             bow: (vi - (stemCount - 1) / 2) * (2.8 + vrng.range(0, 1.1)) + vrng.range(-0.8, 0.8),
             react: vrng.range(0.7, 1.35), leaves, branches, thorns, curls, blossoms, flower,
+            anim: animCluster && vi === stemCount - 1,
             tipSide: vrng.next() > 0.5 ? 1 : -1, tipCurl: vrng.range(0.75, 1.25)
           });
           }
@@ -12797,6 +12801,7 @@ class Renderer {
     this._staticCache = null;
     this._mmBase = null;
     this._debris = null;
+    this._treeSpriteCache = new Map();
     this._viewDriftX = 0;
     this._viewDriftY = 0;
     // Инерция лиан (пружинный маятник, раскачиваемый движением камеры).
@@ -13123,6 +13128,7 @@ class Renderer {
   /** Полный сброс offscreen-кэшей (после потери/восстановления GPU-контекста или смены темы). */
   _resetGfxCaches() {
     this._staticCache = null;
+    this._treeSpriteCache = new Map();
     this._skyBase = null;
     this._mmBase = null;
     this._debris = null;
@@ -13679,13 +13685,11 @@ class Renderer {
       const sy1 = clamp(Math.ceil(b.bottom) + 92, 0, hMax);
       const sw = sx1 - sx0, sh = sy1 - sy0;
       if (sw > 0 && sh > 0) {
-        // Скалы → покачивающиеся лианы (спрайты стеблей + лёгкий сдвиг-колыхание) → поверхность островов.
-        ctx.drawImage(cache.cliffs || cache.terrain, sx0 * ss, sy0 * ss, sw * ss, sh * ss, sx0, sy0, sw, sh);
+        // Единый запечённый слой: скалы → статичные лианы → поверхность островов. Один блит на кадр.
+        ctx.drawImage(cache.terrain, sx0 * ss, sy0 * ss, sw * ss, sh * ss, sx0, sy0, sw, sh);
       }
-      this.drawVines(ctx, time, b);
-      if (cache.tops && sw > 0 && sh > 0) {
-        ctx.drawImage(cache.tops, sx0 * ss, sy0 * ss, sw * ss, sh * ss, sx0, sy0, sw, sh);
-      }
+      // Покачиваются только помеченные анимированные пучки (остальные уже в статичном слое).
+      this.drawVines(ctx, time, b, false, null, true, false);
     } else {
       this.drawCliffs(ctx, b);
       this.drawCliffClouds(ctx, map);
@@ -14734,6 +14738,8 @@ Object.assign(Renderer.prototype, {
       cx.scale(ss, ss);
       this.drawCliffs(cx, pb);
       this.drawCliffClouds(cx, map, pb);
+      // В статичный слой запекаем только неподвижные лианы (анимированные рисуются отдельно).
+      this.drawVines(cx, 0, null, true, pb);
       const tops = document.createElement('canvas');
       tops.width = cw; tops.height = ch;
       const tx = tops.getContext('2d');
@@ -14750,11 +14756,17 @@ Object.assign(Renderer.prototype, {
       // Корневые занавеси и кустики на карнизах (пекутся в слой островов).
       this.drawEdgeCurtains(tx, pb);
       this.drawVineBushes(tx, pb);
-      // Деревья больше не запекаются в статику: они рисуются в общем проходе по глубине
-      // (спрайты + постройки + юниты), поэтому юнит за деревом/колонной/зданием скрывается.
-      // Скалы и поверхность островов храним двумя слоями: между ними каждый кадр
-      // рисуются покачивающиеся лианы (они должны быть под землёй острова, но над скалой).
-      this._staticCache = { key, terrain: cliffs, cliffs, tops, ss, treesBaked: true };
+      // Деревья не запекаем: они идут в общем проходе по глубине, чтобы укрывать юнитов.
+      // Склеиваем скалы, статичные лианы и поверхность островов в один слой (один блит на кадр).
+      cx.setTransform(1, 0, 0, 1, 0, 0);
+      cx.drawImage(tops, 0, 0);
+      // Предзапекаем спрайты анимированных лиан и деревьев на этапе сборки кэша,
+      // чтобы панорамирование камеры не вызывало рывков от постройки спрайтов в кадре.
+      this.drawVines(null, 0, null, false, pb, true, true);
+      this._prewarmTreeSprites(pb);
+      this._prewarmPropSprites(pb);
+      this._prewarmPeakSprites(pb);
+      this._staticCache = { key, terrain: cliffs, cliffs: null, tops: null, ss, treesBaked: true };
       return this._staticCache;
     } catch (err) {
       this._staticCache = { key, terrain: null, cliffs: null, tops: null, ss: 1 };
@@ -16751,46 +16763,97 @@ Object.assign(Renderer.prototype, {
    ЛЕСА: покачивающиеся деревья разных пород (ель, лиственные, золотые, светящиеся, древние)
    ========================================================================== */
 Object.assign(Renderer.prototype, {
-  /** Границы спрайта дерева относительно точки опоры (в мировых пикселях). */
+  /** Границы спрайта дерева относительно точки опоры (в мировых пикселях, s=1). */
   _treeSpriteBounds(tr) {
-    const s = tr.s || 1;
-    if (tr.kind === 'elder') return [-19 * s, -39 * s, 19 * s, 7 * s];
-    if (tr.kind === 'fern') return [-16 * s, -30 * s, 16 * s, 7 * s];
-    if (tr.kind === 'pine') return [-13 * s, -28 * s, 13 * s, 7 * s];
-    if (tr.kind === 'spirit') return [-21 * s, -37 * s, 21 * s, 7 * s];
-    return [-13 * s, -27 * s, 13 * s, 7 * s];
+    if (tr.kind === 'elder') return [-19, -39, 19, 7];
+    if (tr.kind === 'fern') return [-16, -30, 16, 7];
+    if (tr.kind === 'pine') return [-13, -28, 13, 7];
+    if (tr.kind === 'spirit') return [-21, -37, 21, 7];
+    return [-13, -27, 13, 7];
   },
 
-  /** Ленивый запечённый спрайт дерева: рисуется один раз при первом попадании в кадр. */
+  /** Общая вариация дерева: несколько базовых форм на вид/биом, чтобы не печь спрайт для каждого дерева. */
+  _treeVariant(tr) {
+    const bi = tr.biome || 0;
+    const automnTint = (tr.kind === 'round' || tr.kind === 'gold') && bi === BIOME_AUTUMN;
+    const tint = automnTint ? (tr.tint || 'a') : 'a';
+    const v = Math.abs((tr.seed | 0)) % 4;
+    const hv = { pine: 11, fern: 23, round: 37, gold: 41, spirit: 53, elder: 67 }[tr.kind] || 1;
+    const repSeed = 101 + hv * 97 + bi * 313 + v * 7919 + (tint === 'red' ? 5003 : 0);
+    return { kind: tr.kind, biome: bi, tint, v, repSeed, repPh: 0.4 + v * 1.3 + bi * 0.37 };
+  },
+
+  _treeSpriteKey(info, res) {
+    return info.kind + '|' + info.biome + '|' + info.tint + '|' + info.v + '|' + res.toFixed(2);
+  },
+
+  /** Общий спрайт дерева (кэшируется на рендерер, переиспользуется между картами и деревьями). */
   _ensureTreeSprite(tr) {
-    if (tr._treeSprite !== undefined) return tr._treeSprite;
+    const info = this._treeVariant(tr);
+    const res = Math.min(3.5, Math.max(2, (this.dpr || 1) * ZOOM_MAX));
+    const key = this._treeSpriteKey(info, res);
+    if (!this._treeSpriteCache) this._treeSpriteCache = new Map();
+    if (this._treeSpriteCache.has(key)) return this._treeSpriteCache.get(key);
+    let spr = null;
     try {
-      const bnd = this._treeSpriteBounds(tr);
+      const bnd = this._treeSpriteBounds(info);
       const left = bnd[0], top = bnd[1], right = bnd[2], bottom = bnd[3];
       const w = Math.max(1, right - left), h = Math.max(1, bottom - top);
-      const res = Math.min(4, Math.max(2, (this.dpr || 1) * ZOOM_MAX));
       const c = document.createElement('canvas');
       c.width = Math.max(1, Math.ceil(w * res));
       c.height = Math.max(1, Math.ceil(h * res));
       const x = c.getContext('2d');
       x.scale(res, res);
       x.translate(-left, -top);
-      const q = Object.assign({}, tr, { x: 0, y: 0 });
+      const q = {
+        kind: info.kind, biome: info.biome, tint: info.tint,
+        x: 0, y: 0, s: 1, seed: info.repSeed, ph: info.repPh
+      };
       this.drawTree(x, q, 0);
-      tr._treeSprite = { canvas: c, ox: tr.x + left, oy: tr.y + top, w, h };
+      spr = { canvas: c, left, top, w, h };
     } catch (err) {
-      tr._treeSprite = null;
+      spr = null;
     }
-    return tr._treeSprite;
+    this._treeSpriteCache.set(key, spr);
+    return spr;
+  },
+
+  /** Заранее готовит спрайты всех встречающихся в области видов деревьев (без рывков при панораме). */
+  _prewarmTreeSprites(pb) {
+    const map = this.game.map;
+    const trees = map.trees || [];
+    if (!trees.length || !pb) return;
+    const x0 = pb.x0 * TILE - 80, x1 = (pb.x1 + 1) * TILE + 80;
+    const y0 = pb.y0 * TILE - 100, y1 = (pb.y1 + 1) * TILE + 80;
+    const seen = new Set();
+    for (const tr of trees) {
+      if (tr.kind && tr.kind.indexOf('prop_') === 0) continue;
+      if (tr.x < x0 || tr.x > x1 || tr.y < y0 || tr.y > y1) continue;
+      const info = this._treeVariant(tr);
+      const res = Math.min(3.5, Math.max(2, (this.dpr || 1) * ZOOM_MAX));
+      const key = this._treeSpriteKey(info, res);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      this._ensureTreeSprite(tr);
+    }
   },
 
   drawTreeSprite(ctx, tr, time) {
     const spr = this._ensureTreeSprite(tr);
-    if (spr && spr.canvas) { ctx.drawImage(spr.canvas, spr.ox, spr.oy, spr.w, spr.h); return; }
+    if (spr && spr.canvas) {
+      const s = tr.s || 1;
+      ctx.drawImage(spr.canvas, tr.x + spr.left * s, tr.y + spr.top * s, spr.w * s, spr.h * s);
+      return;
+    }
     this.drawTree(ctx, tr, time);
   },
 
-  /** Общий проход по глубине: сортирует по нижней точке опоры все высокие объекты и юнитов. */
+  /** Визуальная точка опоры юнита: ноги/тень нарисованы ниже u.y, поэтому по ней и сортируем. */
+  _unitDepthY(u) {
+    return u.y + (u.kind === 'golem' ? 9 : 8);
+  },
+
+  /** Общий проход по глубине: сортирует по точке контакта с землёй все высокие объекты и юнитов. */
   drawDepthSorted(ctx, time, zoom, b) {
     const game = this.game, map = game.map;
     const items = [];
@@ -16801,37 +16864,39 @@ Object.assign(Renderer.prototype, {
       if (tr.x < b.left - hw || tr.x > b.right + hw) continue;
       const topH = (tr.kind === 'elder' ? 41 : (tr.kind === 'fern' ? 32 : (tr.kind === 'spirit' ? 39 : 30))) * s;
       if (tr.y < b.top - 10 || tr.y > b.bottom + topH) continue;
-      if (tr.kind && tr.kind.indexOf('prop_') === 0) items.push({ y: tr.y, kind: 'prop', obj: tr });
-      else items.push({ y: tr.y, kind: 'tree', obj: tr });
+      const isProp = tr.kind && tr.kind.indexOf('prop_') === 0;
+      const dy = isProp ? 1.5 : 1;
+      if (isProp) items.push({ y: tr.y + dy, kind: 'prop', obj: tr });
+      else items.push({ y: tr.y + dy, kind: 'tree', obj: tr });
     }
     if (map.peaks && map.peaks.length) {
       for (const p of map.peaks) {
         const px = (p.x + 0.5) * TILE, py = (p.y + 0.5) * TILE;
         if (px < b.left - 80 || px > b.right + 80 || py < b.top - 100 || py > b.bottom + 100) continue;
-        items.push({ y: py, kind: 'peak', obj: p });
+        items.push({ y: py + 10, kind: 'peak', obj: p });
       }
     }
     for (const bd of game.buildings) {
       if (!bd.alive) continue;
       const r = bd.rect;
       if (r.x > b.right + 70 || r.x + r.w < b.left - 70 || r.y > b.bottom + 50 || r.y + r.h < b.top - 100) continue;
-      items.push({ y: r.y + r.h, kind: 'building', obj: bd });
+      items.push({ y: r.y + r.h + 4, kind: 'building', obj: bd });
     }
     if (game.obelisks && game.obelisks.length) {
       for (const ob of game.obelisks) {
         if (ob.x < b.left - 60 || ob.x > b.right + 60 || ob.y < b.top - 80 || ob.y > b.bottom + 60) continue;
-        items.push({ y: ob.y, kind: 'obelisk', obj: ob });
+        items.push({ y: ob.y + 9, kind: 'obelisk', obj: ob });
       }
     }
     for (const u of game.units) {
       if (!u.alive || u.carriedBy || u.sacrificed || u.falling) continue;
       if (u.x < b.left - 100 || u.x > b.right + 100 || u.y < b.top - 120 || u.y > b.bottom + 100) continue;
-      items.push({ y: u.y, kind: 'unit', obj: u });
+      items.push({ y: this._unitDepthY(u), kind: 'unit', obj: u });
     }
     const deaths = (game.effects && game.effects.deaths) || [];
     for (const d of deaths) {
       if (time - d.born >= d.ttl) continue;
-      items.push({ y: d.y, kind: 'death', obj: d });
+      items.push({ y: d.y + 8, kind: 'death', obj: d });
     }
     items.sort((a, b2) => a.y - b2.y);
     for (const it of items) {
@@ -19647,7 +19712,7 @@ Object.assign(Renderer.prototype, {
     ctx.restore();
   },
 
-  drawVines(ctx, time, b, bakeStatic, bounds) {
+  drawVines(ctx, time, b, bakeStatic, bounds, onlyAnim, prepass) {
     const map = this.game.map;
     const vines = map.vines;
     if (!vines || !vines.length) return;
@@ -19935,6 +20000,7 @@ Object.assign(Renderer.prototype, {
     };
 
     // Запекание в статичный слой карты (без анимации и без спрайтов).
+    // Анимированные пучки пропускаем — они рисуются отдельно поверх слоя.
     if (bakeStatic) {
       const bx0 = bounds ? bounds.x0 * TILE - 60 : -1e9;
       const bx1 = bounds ? (bounds.x1 + 1) * TILE + 60 : 1e9;
@@ -19942,6 +20008,7 @@ Object.assign(Renderer.prototype, {
       const by1 = bounds ? (bounds.y1 + 1) * TILE + 180 : 1e9;
       ctx.save();
       for (const v of vines) {
+        if (v.anim) continue;
         if (v.x < bx0 || v.x > bx1 || v.y < by0 || v.y > by1) continue;
         ctx.save();
         ctx.translate(v.x, v.y);
@@ -19953,33 +20020,47 @@ Object.assign(Renderer.prototype, {
     }
     // Спрайты стеблей: тяжёлая геометрия (листья, завитки, градиенты) рисуется один раз,
     // а каждый кадр стебель кладётся одним drawImage со сдвигом-колыханием.
-    // Масштаб спрайта стебля: ровно под плотность экрана (без лишнего перерасхода пикселей).
-    const spriteScale = Math.min(2, Math.max(1, this.dpr || 1));
+    const spriteScale = Math.min(1.5, Math.max(1, this.dpr || 1));
+    const makeVineSprite = (v) => {
+      if (v._vineSprite) return v._vineSprite;
+      try {
+        // Плотные поля вокруг стебля: с запасом на листья, ветви, завитки и цветок, но без пустых пикселей.
+        const padX = 21 + Math.ceil(v.len * 0.025);
+        const padTop = 5, padBot = 17;
+        const w = padX * 2, h = padTop + v.len + padBot;
+        const cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.ceil(w * spriteScale));
+        cv.height = Math.max(1, Math.ceil(h * spriteScale));
+        const c2 = cv.getContext('2d');
+        c2.scale(spriteScale, spriteScale);
+        c2.translate(padX, padTop);
+        paintVine(c2, v, 0);
+        v._vineSprite = { canvas: cv, ox: padX, oy: padTop, w, h };
+      } catch (err) {
+        v._vineSprite = null;
+      }
+      return v._vineSprite;
+    };
+    // Предзапекание спрайтов анимированных лиан во время сборки статичного кэша.
+    if (prepass) {
+      const bx0 = bounds ? bounds.x0 * TILE - 60 : -1e9;
+      const bx1 = bounds ? (bounds.x1 + 1) * TILE + 60 : 1e9;
+      const by0 = bounds ? bounds.y0 * TILE - 20 : -1e9;
+      const by1 = bounds ? (bounds.y1 + 1) * TILE + 180 : 1e9;
+      for (const v of vines) {
+        if (onlyAnim && !v.anim) continue;
+        if (v.x < bx0 || v.x > bx1 || v.y < by0 || v.y > by1) continue;
+        makeVineSprite(v);
+      }
+      return;
+    }
     ctx.save();
     for (const v of vines) {
+      if (onlyAnim && !v.anim) continue;
       if (v.x < b.left - 60 || v.x > b.right + 60 || v.y < b.top - 8 || v.y > b.bottom + 160) continue;
       const wind = Math.sin(time * 0.0011 + v.ph + v.x * 0.013) * v.amp + Math.sin(time * 0.0027 + v.ph * 2.1) * v.amp * 0.35;
       const bend = swing * v.react * (v.len / 26) * 2.2 + wind;
-      let spr = v._vineSprite;
-      if (!spr) {
-        try {
-          // Плотные поля вокруг стебля: с запасом на листья, ветви, завитки и цветок, но без пустых пикселей.
-          const padX = 21 + Math.ceil(v.len * 0.025);
-          const padTop = 5, padBot = 17;
-          const w = padX * 2, h = padTop + v.len + padBot;
-          const cv = document.createElement('canvas');
-          cv.width = Math.max(1, Math.ceil(w * spriteScale));
-          cv.height = Math.max(1, Math.ceil(h * spriteScale));
-          const c2 = cv.getContext('2d');
-          c2.scale(spriteScale, spriteScale);
-          c2.translate(padX, padTop);
-          paintVine(c2, v, 0);
-          spr = { canvas: cv, ox: padX, oy: padTop, w, h };
-          v._vineSprite = spr;
-        } catch (err) {
-          spr = null;
-        }
-      }
+      const spr = makeVineSprite(v);
       ctx.save();
       ctx.translate(v.x, v.y);
       const shear = bend / Math.max(1, v.len);
@@ -20628,35 +20709,64 @@ Object.assign(Renderer.prototype, {
     }
   },
 
+  /** Общий кэш спрайта тяжёлой декорации (папоротник/цветок): один раз рисуем геометрию. */
+  _ensurePropSprite(p) {
+    const kind = p.prop;
+    if (kind !== 'giant_fern' && kind !== 'big_flower') return null;
+    const s = p.s || 1;
+    const res = Math.min(3.5, Math.max(2, (this.dpr || 1) * ZOOM_MAX));
+    const key = res.toFixed(2) + '|' + String(p.seed);
+    const padW = 34 * s, padTop = 40 * s, padBot = 8 * s;
+    let spr = p._propSprite;
+    if (!spr || spr.key !== key) {
+      try {
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(padW * 2 * res));
+        c.height = Math.max(1, Math.round((padTop + padBot) * res));
+        const x = c.getContext('2d');
+        x.scale(res, res);
+        x.translate(padW, padTop);
+        const q = Object.assign({}, p, { x: 0, y: 0, _bakingProp: true });
+        this.drawProp(x, q, 0);
+        spr = { key, canvas: c, padW, padTop, padBot };
+      } catch (err) {
+        spr = null;
+      }
+      p._propSprite = spr;
+    }
+    return spr;
+  },
+
+  _prewarmPropSprites(pb) {
+    const trees = (this.game.map.trees || []);
+    const x0 = pb.x0 * TILE - 80, x1 = (pb.x1 + 1) * TILE + 80;
+    const y0 = pb.y0 * TILE - 60, y1 = (pb.y1 + 1) * TILE + 80;
+    for (const p of trees) {
+      if (!p.kind || p.kind.indexOf('prop_') !== 0) continue;
+      if (p.prop !== 'giant_fern' && p.prop !== 'big_flower') continue;
+      if (p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) continue;
+      this._ensurePropSprite(p);
+    }
+  },
+
+  _prewarmPeakSprites(pb) {
+    const peaks = (this.game.map.peaks || []);
+    const x0 = pb.x0 * TILE - 90, x1 = (pb.x1 + 1) * TILE + 90;
+    const y0 = pb.y0 * TILE - 110, y1 = (pb.y1 + 1) * TILE + 110;
+    for (const p of peaks) {
+      const px = (p.x + 0.5) * TILE, py = (p.y + 0.5) * TILE;
+      if (px < x0 || px > x1 || py < y0 || py > y1) continue;
+      this._ensurePeakSprite(p);
+    }
+  },
+
   /** Высокие декорации биомов (рисуются вместе с деревьями, с сортировкой по глубине). */
   drawProp(ctx, p, time) {
     const kind = p.prop;
     // Тяжёлые многолистные растения биомов запекаем в спрайт: геометрия листьев/лепестков
     // рисуется один раз, а каждый кадр — один drawImage. Заметно разгружает леса и поляны.
     if ((kind === 'giant_fern' || kind === 'big_flower') && !p._bakingProp) {
-      const s = p.s || 1;
-      // Тот же запас под зум/HiDPI, что и у гор: иначе крупные папоротники и цветы
-      // при приближении камеры выглядят ступенчатыми.
-      const res = Math.min(4, Math.max(2, (this.dpr || 1) * ZOOM_MAX));
-      const key = res.toFixed(2) + '|' + String(p.seed);
-      const padW = 34 * s, padTop = 40 * s, padBot = 8 * s;
-      let spr = p._propSprite;
-      if (!spr || spr.key !== key) {
-        try {
-          const c = document.createElement('canvas');
-          c.width = Math.max(1, Math.round(padW * 2 * res));
-          c.height = Math.max(1, Math.round((padTop + padBot) * res));
-          const x = c.getContext('2d');
-          x.scale(res, res);
-          x.translate(padW, padTop);
-          const q = Object.assign({}, p, { x: 0, y: 0, _bakingProp: true });
-          this.drawProp(x, q, 0);
-          spr = { key, canvas: c, padW, padTop, padBot };
-        } catch (err) {
-          spr = null;
-        }
-        p._propSprite = spr;
-      }
+      const spr = this._ensurePropSprite(p);
       if (spr) {
         ctx.drawImage(spr.canvas, p.x - spr.padW, p.y - spr.padTop, spr.padW * 2, spr.padTop + spr.padBot);
         return;
@@ -21354,12 +21464,31 @@ Object.assign(Renderer.prototype, {
       }
       ctx.restore();
     } else if (kind === 'big_flower') {
-      // Дивный цветок: высокий стебель, два больших листа, крупные лепестки со светящейся серединой
+      // Дивный цветок: крепкий стебель из прикорневой розетки, два больших листа и крупные лепестки
       const t = time / 1000;
       const sway = Math.sin(t * 0.8 + p.ph) * 1.6 * s;
-      ctx.fillStyle = 'rgba(3, 9, 10, 0.34)'; ctx.beginPath(); ctx.ellipse(1.5, 1.4, 10 * s, 3.6 * s, 0, 0, TAU); ctx.fill();
-      ctx.strokeStyle = '#2f8048'; ctx.lineWidth = 2.4 * s; ctx.lineCap = 'round';
-      ctx.beginPath(); ctx.moveTo(0, 0); ctx.quadraticCurveTo(sway * 0.4, -11 * s, sway, -20 * s); ctx.stroke();
+      // Контактная тень у корней — цветок читается стоящим на земле, а не парящим
+      ctx.fillStyle = 'rgba(3, 9, 10, 0.42)'; ctx.beginPath(); ctx.ellipse(1.2, 1.9 * s, 12.5 * s, 4.4 * s, 0, 0, TAU); ctx.fill();
+      // Прикорневая розетка широких листьев, прижатых к земле
+      for (const [ang, len, wide, col] of [[-0.34, 10.5, 3.4, '#2b7444'], [0.3, 10.2, 3.3, '#2f7f48'], [-1.02, 8.6, 2.9, '#35894e'], [0.92, 8.4, 2.9, '#3b9654']]) {
+        ctx.save(); ctx.translate(0, 0.4 * s); ctx.rotate(ang);
+        const bg2 = ctx.createLinearGradient(0, 0, len * s, 0);
+        bg2.addColorStop(0, '#1d5a36'); bg2.addColorStop(0.55, col); bg2.addColorStop(1, '#51ab62');
+        ctx.fillStyle = bg2;
+        ctx.beginPath(); ctx.ellipse(len * 0.5 * s, 0, len * 0.56 * s, wide * 0.58 * s, 0, 0, TAU); ctx.fill();
+        ctx.strokeStyle = 'rgba(10, 32, 20, 0.45)'; ctx.lineWidth = 0.7; ctx.stroke();
+        ctx.strokeStyle = 'rgba(186, 238, 168, 0.35)'; ctx.lineWidth = 0.55;
+        ctx.beginPath(); ctx.moveTo(1.4 * s, 0); ctx.lineTo(len * 0.86 * s, 0); ctx.stroke();
+        ctx.restore();
+      }
+      // Толстый стебель с тёмной обводкой и светлой гранью
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(9, 34, 20, 0.55)'; ctx.lineWidth = 3.7 * s;
+      ctx.beginPath(); ctx.moveTo(0, 0.4 * s); ctx.quadraticCurveTo(sway * 0.4, -11 * s, sway, -20 * s); ctx.stroke();
+      ctx.strokeStyle = '#2f8048'; ctx.lineWidth = 2.5 * s;
+      ctx.beginPath(); ctx.moveTo(0, 0.4 * s); ctx.quadraticCurveTo(sway * 0.4, -11 * s, sway, -20 * s); ctx.stroke();
+      ctx.strokeStyle = 'rgba(176, 232, 150, 0.4)'; ctx.lineWidth = 0.65 * s;
+      ctx.beginPath(); ctx.moveTo(-0.55 * s, 0.2 * s); ctx.quadraticCurveTo(sway * 0.35 - 0.55 * s, -11 * s, sway - 0.5 * s, -19.5 * s); ctx.stroke();
       for (const side of [-1, 1]) {
         ctx.save(); ctx.translate(sway * 0.2, -8 * s); ctx.rotate(side * 0.75);
         const lg2 = ctx.createLinearGradient(side * 1 * s, -3 * s, side * 14 * s, 3 * s);
@@ -21389,7 +21518,7 @@ Object.assign(Renderer.prototype, {
       fillPolygon(ctx, [[8.6 * s, -17.6 * s], [9.5 * s, -14.8 * s], [8.4 * s, -13.4 * s], [7.8 * s, -14.9 * s]], 'rgba(255, 228, 240, 0.9)', null);
       ctx.fillStyle = '#3f8a52';
       ctx.beginPath(); ctx.ellipse(7.4 * s, -12.4 * s, 1.5 * s, 0.7 * s, -0.5, 0, TAU); ctx.fill();
-      const cx = sway, cy = -23 * s;
+      const cx = sway, cy = -21.5 * s;
       const pv = p.seed % 3;
       const petalPal = pv === 0 ? ['#ffb0d0', '#ff7aa8', '#d0487a'] : (pv === 1 ? ['#ffd27a', '#ff9a4a', '#d05a2a'] : ['#d8b4ff', '#a678f0', '#6a48c0']);
       const bloom = 0.9 + 0.1 * Math.sin(t * 1.3 + p.ph);
@@ -25168,9 +25297,9 @@ Object.assign(Renderer.prototype, {
     const deaths = (game.effects && game.effects.deaths) || [];
     // Юниты и их «призраки» смерти рисуются в единой сортировке по глубине.
     const items = [];
-    for (const u of units) items.push({ y: u.y, unit: u });
+    for (const u of units) items.push({ y: this._unitDepthY(u), unit: u });
     for (const d of deaths) {
-      if (time - d.born < d.ttl) items.push({ y: d.y, death: d });
+      if (time - d.born < d.ttl) items.push({ y: d.y + 8, death: d });
     }
     items.sort((a, b) => a.y - b.y);
     for (const it of items) {
