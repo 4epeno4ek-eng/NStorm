@@ -93,6 +93,8 @@ HTML-файле — без сборщиков, внешних библиотек
 | [![Было: упрощённое древнее дерево](docs/graphics/elder_before.jpg)](docs/graphics/elder_before.jpg) | [![Стало: детальное древнее дерево](docs/graphics/elder_after.jpg)](docs/graphics/elder_after.jpg) |
 | **Простые декорации.** Условные гейзеры, пруды и деревья. | **Детальные декорации.** Гейзеры с кратером и свечением в цвет биома, объёмные водоёмы, руины, фумаролы, папоротники и цветы. |
 | [![Было: простые декорации](docs/graphics/decor_before.jpg)](docs/graphics/decor_before.jpg) | [![Стало: детальные декорации и гейзеры](docs/graphics/decor_after.jpg)](docs/graphics/decor_after.jpg) |
+| **Простые фоновые камни и падающая звезда.** Плоские обломки и тонкий штрих-метеор. | **Детальные осколки и метеоры.** Слои породы, трещины, мох, хвойники и кристаллы на обломках; метеоры с многослойным хвостом, искрами и второй искрой-спутником. |
+| [![Было: простые фоновые камни и тонкая падающая звезда](docs/graphics/debris_before.jpg)](docs/graphics/debris_before.jpg) | [![Стало: детальные фоновые осколки и метеоры](docs/graphics/debris_after.jpg)](docs/graphics/debris_after.jpg) |
 
 Полный журнал: [docs/GRAPHICS_JOURNAL.md](docs/GRAPHICS_JOURNAL.md) — там же кромки островов,
 лианы и леса, юниты и строения.
