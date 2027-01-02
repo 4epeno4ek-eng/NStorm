@@ -13679,8 +13679,12 @@ class Renderer {
       const sy1 = clamp(Math.ceil(b.bottom) + 92, 0, hMax);
       const sw = sx1 - sx0, sh = sy1 - sy0;
       if (sw > 0 && sh > 0) {
-        // Единый запечённый слой: скалы → лианы → поверхность островов. Один блит на кадр.
-        ctx.drawImage(cache.terrain, sx0 * ss, sy0 * ss, sw * ss, sh * ss, sx0, sy0, sw, sh);
+        // Скалы → покачивающиеся лианы (спрайты стеблей + лёгкий сдвиг-колыхание) → поверхность островов.
+        ctx.drawImage(cache.cliffs || cache.terrain, sx0 * ss, sy0 * ss, sw * ss, sh * ss, sx0, sy0, sw, sh);
+      }
+      this.drawVines(ctx, time, b);
+      if (cache.tops && sw > 0 && sh > 0) {
+        ctx.drawImage(cache.tops, sx0 * ss, sy0 * ss, sw * ss, sh * ss, sx0, sy0, sw, sh);
       }
     } else {
       this.drawCliffs(ctx, b);
@@ -14730,9 +14734,6 @@ Object.assign(Renderer.prototype, {
       cx.scale(ss, ss);
       this.drawCliffs(cx, pb);
       this.drawCliffClouds(cx, map, pb);
-      // Лианы запекаем между скалами и поверхностью островов: их колыхание больше не
-      // требует отдельного слоя и второго полноэкранного блита каждый кадр.
-      this.drawVines(cx, 0, null, true, pb);
       const tops = document.createElement('canvas');
       tops.width = cw; tops.height = ch;
       const tx = tops.getContext('2d');
@@ -14751,10 +14752,9 @@ Object.assign(Renderer.prototype, {
       this.drawVineBushes(tx, pb);
       // Деревья больше не запекаются в статику: они рисуются в общем проходе по глубине
       // (спрайты + постройки + юниты), поэтому юнит за деревом/колонной/зданием скрывается.
-      // Склеиваем скалы, лианы и поверхность островов в один статичный слой.
-      cx.setTransform(1, 0, 0, 1, 0, 0);
-      cx.drawImage(tops, 0, 0);
-      this._staticCache = { key, terrain: cliffs, cliffs: null, tops: null, ss, treesBaked: true };
+      // Скалы и поверхность островов храним двумя слоями: между ними каждый кадр
+      // рисуются покачивающиеся лианы (они должны быть под землёй острова, но над скалой).
+      this._staticCache = { key, terrain: cliffs, cliffs, tops, ss, treesBaked: true };
       return this._staticCache;
     } catch (err) {
       this._staticCache = { key, terrain: null, cliffs: null, tops: null, ss: 1 };
