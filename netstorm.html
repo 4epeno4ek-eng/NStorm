@@ -22965,24 +22965,40 @@ Object.assign(Renderer.prototype, {
     const baseY = b.rect.y + b.rect.h - 7.5;
     ctx.save();
 
-    // Дым: клубы поднимаются от огня, густеют и становятся крупнее с уроном.
+    // Дым: объёмные клубы из нескольких перекрывающихся «лохмотьев» —
+    // мягкая серая кайма, тёмное ядро и тёплый отсвет огня снизу.
     const smokeN = clamp(Math.round(2 + fireLevel * 3), 2, 5);
     const smokeBase = baseY - 3.5;
+    const smokeDark = softSmokeSprite(24, 24, 34);
+    const smokeMid = softSmokeSprite(140, 142, 158);
+    const smokeWarm = softSmokeSprite(226, 132, 74);
     for (let i = 0; i < smokeN; i++) {
       const ph = (t * (0.38 + i * 0.05) + i * 0.29 + seed) % 1;
       const spread = big ? 1.25 : 1;
       const px = cx + (i - (smokeN - 1) / 2) * (big ? 5.4 : 3.8) + Math.sin(ph * 4 + i * 2 + seed) * (3 + ph * 5) * spread;
       const py = smokeBase - ph * ((big ? 30 : 23) + (i % 2) * 6 + fireLevel * 4);
-      const r = (2.6 + ph * (4.2 + fireLevel * 2.4)) * spread;
-      const a = Math.sin(ph * Math.PI) * (0.34 + fireLevel * 0.22);
-      ctx.fillStyle = 'rgba(38, 39, 50, ' + a.toFixed(3) + ')';
-      ctx.beginPath(); ctx.arc(px, py, r, 0, TAU); ctx.fill();
-      // Тёплый отсвет огня на нижней части клуба.
+      const r = (2.8 + ph * (4.6 + fireLevel * 2.6)) * spread;
+      const fade = Math.sin(ph * Math.PI);
+      const a = fade * (0.48 + fireLevel * 0.24);
+      // Три дольки образуют неровный клуб, а не ровный шар: форма медленно плывёт.
+      for (let k = 0; k < 3; k++) {
+        const ang = k * 2.1 + i * 1.37 + seed * 0.7 + Math.sin(t * 0.55 + i + k) * 0.35;
+        const off = r * (0.36 + 0.12 * Math.sin(t * 0.8 + k * 1.9 + i));
+        const lx = px + Math.cos(ang) * off;
+        const ly = py + Math.sin(ang) * off * 0.62;
+        const lr = r * (0.88 + 0.18 * Math.sin(k * 1.7 + i * 0.9 + seed));
+        ctx.globalAlpha = a * (0.62 - k * 0.09);
+        ctx.drawImage(smokeMid, lx - lr * 1.18, ly - lr * 1.0, lr * 2.36, lr * 2.0);
+        ctx.globalAlpha = a * (0.54 - k * 0.08);
+        ctx.drawImage(smokeDark, lx - lr * 0.68, ly - lr * 0.58, lr * 1.36, lr * 1.16);
+      }
+      // Тёплый отсвет огня на нижней части клуба (пока дым ещё близко к пламени).
       if (ph < 0.55) {
-        ctx.fillStyle = 'rgba(132, 96, 78, ' + (a * 0.34 * (1 - ph / 0.55)).toFixed(3) + ')';
-        ctx.beginPath(); ctx.arc(px, py + r * 0.28, r * 0.62, 0, TAU); ctx.fill();
+        ctx.globalAlpha = a * 0.42 * (1 - ph / 0.55);
+        ctx.drawImage(smokeWarm, px - r * 0.92, py + r * 0.08, r * 1.84, r * 1.34);
       }
     }
+    ctx.globalAlpha = 1;
 
     ctx.globalCompositeOperation = 'lighter';
     // Количество языков растёт с уроном: от одного-двух при лёгких повреждениях
@@ -23011,7 +23027,7 @@ Object.assign(Renderer.prototype, {
 
     // Тёплое свечение вокруг пламени: аддитивные ореолы с низкой синей составляющей
     // дают яркий золотистый ореол, но не выбеливают языки при пересечении.
-    const glowSpr = hexGlowSprite('#ff9f38');
+    const glowSpr = hexGlowSprite('#ff8f2c');
     const wideR = (big ? 21 : 15) + fireLevel * 5;
     ctx.globalAlpha = 0.12 + fireLevel * 0.08;
     ctx.drawImage(glowSpr, cx - wideR, baseY - 8 - fireLevel * 2, wideR * 2, 15 + fireLevel * 5);
@@ -23032,7 +23048,7 @@ Object.assign(Renderer.prototype, {
       const tipX = fx + lean, tipY = by - h;
       const dr = drop * (0.88 + 0.16 * fl);
       ctx.globalAlpha = 0.54 + 0.06 * fl;
-      ctx.fillStyle = '#ff8a20';
+      ctx.fillStyle = '#ff761b';
       ctx.beginPath();
       ctx.moveTo(fx - bw, by + 0.2);
       ctx.quadraticCurveTo(fx - bw * 0.94, by - h * 0.45, tipX, tipY);
@@ -23048,7 +23064,7 @@ Object.assign(Renderer.prototype, {
       const itipX = fx + lean * 0.88, itipY = by - ih;
       const idr = drop * 0.72 * (0.9 + 0.12 * fl);
       ctx.globalAlpha = 0.46 + 0.06 * fl;
-      ctx.fillStyle = '#ffd54a';
+      ctx.fillStyle = '#ffc23a';
       ctx.beginPath();
       ctx.moveTo(fx - iw, by + 0.2);
       ctx.quadraticCurveTo(fx - iw * 0.85, by - ih * 0.42, itipX, itipY);
@@ -23064,7 +23080,7 @@ Object.assign(Renderer.prototype, {
       const ctipX = fx + lean * 0.72, ctipY = by - ch;
       const cdr = drop * 0.46;
       ctx.globalAlpha = 0.26 + 0.05 * fl;
-      ctx.fillStyle = '#fff3ad';
+      ctx.fillStyle = '#ffe89c';
       ctx.beginPath();
       ctx.moveTo(fx - cw, by - 0.3);
       ctx.quadraticCurveTo(fx - cw * 0.82, by - ch * 0.42, ctipX, ctipY);
@@ -23076,7 +23092,7 @@ Object.assign(Renderer.prototype, {
     // Лёгкий блум поверх ярких языков для сочности (отключается настройкой «Свечение и вспышки»).
     if (!this.gfx || this.gfx.bloom !== false) {
       ctx.globalCompositeOperation = 'lighter';
-      const bloomSpr = hexGlowSprite('#ffb347');
+      const bloomSpr = hexGlowSprite('#ff9d35');
       const bR = (big ? 32 : 24) + fireLevel * 7;
       const bCy = baseY - (big ? 8 : 7) - fireLevel * 1.7;
       ctx.globalAlpha = 0.10 + fireLevel * 0.07;
