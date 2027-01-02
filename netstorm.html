@@ -22975,7 +22975,6 @@ Object.assign(Renderer.prototype, {
     }
 
     ctx.globalCompositeOperation = 'lighter';
-    const spr = hexGlowSprite('#ff9f45');
     // Количество языков растёт с уроном: от одного-двух при лёгких повреждениях
     // до плотной гряды у почти разрушенной постройки.
     const count = clamp(Math.round(1 + fireLevel * (big ? 7 : 5)), 1, big ? 8 : 6);
@@ -23000,25 +22999,29 @@ Object.assign(Renderer.prototype, {
       tongues.push({ fx, baseY: qBaseY, h, bw, lean, fl, u });
     }
 
-    // Мягкие ореолы у основания: тёплая аддитивная подложка, а сами языки ниже
-    // рисуются обычным наложением, поэтому пересечения не выгорают в белый.
+    // Тёплое свечение вокруг пламени: аддитивные ореолы с низкой синей составляющей
+    // дают яркий золотистый ореол, но не выбеливают языки при пересечении.
+    const glowSpr = hexGlowSprite('#ff9f38');
+    const wideR = (big ? 21 : 15) + fireLevel * 5;
+    ctx.globalAlpha = 0.16 + fireLevel * 0.10;
+    ctx.drawImage(glowSpr, cx - wideR, baseY - 8 - fireLevel * 2, wideR * 2, 15 + fireLevel * 5);
     for (const q of tongues) {
-      const rr = (big ? 6.5 : 5.3) + q.fl * 2.2 + fireLevel * 1.2;
+      const rr = (big ? 7 : 5.8) + q.fl * 2.6 + fireLevel * 1.4;
       const gy = q.baseY - q.h * 0.34;
-      ctx.globalAlpha = 0.12 + 0.10 * q.fl + fireLevel * 0.05;
-      ctx.drawImage(spr, q.fx - rr, gy - rr, rr * 2, rr * 2);
+      ctx.globalAlpha = 0.24 + 0.15 * q.fl + fireLevel * 0.07;
+      ctx.drawImage(glowSpr, q.fx - rr, gy - rr, rr * 2, rr * 2);
     }
     ctx.globalCompositeOperation = 'source-over';
 
     // Сами языки: вытянутые верхушки и округлые перекрывающиеся днища.
-    // Внешний оранжевый слой рисуется для всех языков, затем жёлтый внутренний —
-    // перекрытия остаются плотным цветом пламени, а не белой засветкой.
+    // Внешний оранжевый, средний жёлтый и горячее ядро рисуются послойно обычным
+    // наложением — яркость как у прежнего пламени, но без белой засветки на стыках.
     for (const q of tongues) {
       const { fx, baseY: by, h, bw, lean, fl } = q;
       const tipX = fx + lean, tipY = by - h;
       const dr = drop * (0.88 + 0.16 * fl);
-      ctx.globalAlpha = 0.94 + 0.04 * fl;
-      ctx.fillStyle = '#ff9a3d';
+      ctx.globalAlpha = 0.96;
+      ctx.fillStyle = '#ff8a20';
       ctx.beginPath();
       ctx.moveTo(fx - bw, by + 0.2);
       ctx.quadraticCurveTo(fx - bw * 0.94, by - h * 0.45, tipX, tipY);
@@ -23029,18 +23032,34 @@ Object.assign(Renderer.prototype, {
     }
     for (const q of tongues) {
       const { fx, baseY: by, h, bw, lean, fl } = q;
-      const ih = h * (0.58 + 0.08 * fl);
-      const iw = bw * 0.52;
-      const itipX = fx + lean * 0.86, itipY = by - ih;
-      const idr = drop * 0.68 * (0.9 + 0.12 * fl);
-      ctx.globalAlpha = 0.94 + 0.04 * fl;
-      ctx.fillStyle = '#ffe9a0';
+      const ih = h * (0.64 + 0.08 * fl);
+      const iw = bw * 0.56;
+      const itipX = fx + lean * 0.88, itipY = by - ih;
+      const idr = drop * 0.72 * (0.9 + 0.12 * fl);
+      ctx.globalAlpha = 0.96;
+      ctx.fillStyle = '#ffd54a';
       ctx.beginPath();
       ctx.moveTo(fx - iw, by + 0.2);
       ctx.quadraticCurveTo(fx - iw * 0.85, by - ih * 0.42, itipX, itipY);
       ctx.quadraticCurveTo(fx + iw * 0.9, by - ih * 0.36, fx + iw, by + 0.2);
       ctx.bezierCurveTo(fx + iw, by + idr * 1.05, fx + iw * 0.4, by + idr, fx, by + idr);
       ctx.bezierCurveTo(fx - iw * 0.4, by + idr, fx - iw, by + idr * 1.05, fx - iw, by + 0.2);
+      ctx.closePath(); ctx.fill();
+    }
+    for (const q of tongues) {
+      const { fx, baseY: by, h, bw, lean, fl } = q;
+      const ch = h * (0.40 + 0.06 * fl);
+      const cw = bw * 0.28;
+      const ctipX = fx + lean * 0.72, ctipY = by - ch;
+      const cdr = drop * 0.46;
+      ctx.globalAlpha = 0.92;
+      ctx.fillStyle = '#fff3ad';
+      ctx.beginPath();
+      ctx.moveTo(fx - cw, by - 0.3);
+      ctx.quadraticCurveTo(fx - cw * 0.82, by - ch * 0.42, ctipX, ctipY);
+      ctx.quadraticCurveTo(fx + cw * 0.85, by - ch * 0.36, fx + cw, by - 0.3);
+      ctx.bezierCurveTo(fx + cw, by + cdr * 0.8, fx + cw * 0.35, by + cdr, fx, by + cdr);
+      ctx.bezierCurveTo(fx - cw * 0.35, by + cdr, fx - cw, by + cdr * 0.8, fx - cw, by - 0.3);
       ctx.closePath(); ctx.fill();
     }
 
