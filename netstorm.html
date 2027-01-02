@@ -789,12 +789,11 @@ button { font-family: inherit; }
 .title-modal { z-index: 75; background: radial-gradient(ellipse at 50% 35%, rgba(10, 22, 52, 0.3), rgba(2, 6, 18, 0.62)); -webkit-backdrop-filter: none; backdrop-filter: none; }
 @keyframes emblemFloat { 0%, 100% { transform: translateY(0) scale(1); filter: drop-shadow(0 0 12px rgba(90, 220, 255, 0.45)); } 50% { transform: translateY(-2px) scale(1.04); filter: drop-shadow(0 0 20px rgba(120, 230, 255, 0.72)); } }
 @keyframes titleCardGlow { 0%, 100% { box-shadow: 0 24px 70px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(110, 190, 255, 0.1), 0 0 44px -8px rgba(70, 150, 255, 0.32); } 50% { box-shadow: 0 24px 70px rgba(0, 0, 0, 0.62), 0 0 0 1px rgba(130, 205, 255, 0.2), 0 0 62px -8px rgba(90, 170, 255, 0.5); } }
-.title-emblem svg { animation: emblemFloat 3.4s ease-in-out infinite; }
+.title-emblem svg { filter: drop-shadow(0 0 14px rgba(90, 220, 255, 0.5)); }
 .title-card {
   width: min(980px, 100%); padding: 16px 24px 14px; border-color: rgba(112, 190, 255, 0.36);
   background: linear-gradient(155deg, rgba(16, 30, 64, 0.97), rgba(5, 10, 26, 0.975));
-  box-shadow: 0 34px 95px rgba(0, 0, 0, 0.72), 0 0 90px rgba(60, 150, 255, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.08);
-  animation: titleCardGlow 4.8s ease-in-out infinite;
+  box-shadow: 0 34px 95px rgba(0, 0, 0, 0.72), 0 0 74px -10px rgba(70, 150, 255, 0.36), inset 0 1px 0 rgba(255, 255, 255, 0.08);
 }
 .title-hero { display: flex; align-items: center; gap: 11px; margin-bottom: 6px; }
 .title-head { flex: 0 0 auto; }
@@ -818,7 +817,6 @@ button { font-family: inherit; }
   background: linear-gradient(90deg, var(--p) 0%, #ffffff 50%, var(--e) 100%);
   background-size: 200% 100%;
   -webkit-background-clip: text; background-clip: text; color: transparent;
-  animation: titleSheen 6.5s ease-in-out infinite;
 }
 @keyframes titleSheen { 0%, 100% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } }
 .title-lead {
@@ -3023,6 +3021,7 @@ class GameMap {
       const specs = this._generatedSpecs(sizeKey, rng, factions, attempt, { islandMin: rangeMin, islandMax: rangeMax, islandCount: wantedCount, layout });
       this._buildSpecList(specs, rng);
       if (layout === 'islands') this._growIslands(rng);
+      this._sealIslandPockets();
       connected = this._islandsShapeBridgeConnected();
     }
     // Страховка: если выбранные слишком маленькие острова не удаётся соединить мостами
@@ -3037,6 +3036,7 @@ class GameMap {
         const specs = this._generatedSpecs(sizeKey, rng, factions, attempt, fb);
         this._buildSpecList(specs, rng);
         if (layout === 'islands') this._growIslands(rng);
+        this._sealIslandPockets();
         connected = this._islandsShapeBridgeConnected();
       }
     }
@@ -3449,6 +3449,98 @@ class GameMap {
     return this._generatedSpecs(sizeKey, rng, factions, attempt, Object.assign({}, range, { layout: 'islands' }));
   }
 
+  /**
+   * Затягивает замкнутые пустоты и одно-клеточные «ниточные» щели внутри островов,
+   * которые могли образоваться после подращивания/акцентов. Внешний рваный контур не трогаем;
+   * клетки между разными островами не засыпаем, чтобы не менять правила мостов.
+   */
+  _sealIslandPockets() {
+    const W = this.cols, H = this.rows, N = W * H;
+    const isLandAt = (i) => this.type[i] === ISLAND || this.type[i] === GEYSER;
+    const addTileToIsland = (id, x, y) => {
+      const isl = (this.islands || []).find(s => s.id === id);
+      if (isl && isl.tiles) isl.tiles.push({ x, y });
+    };
+    for (let pass = 0; pass < 4; pass++) {
+      let changed = false;
+      // 1) Пустоты, недостижимые извне (замкнутые внутри суши).
+      const outside = new Uint8Array(N);
+      const q = [];
+      const pushOut = (x, y) => {
+        const i = this.idx(x, y);
+        if (outside[i] || isLandAt(i)) return;
+        outside[i] = 1; q.push(i);
+      };
+      for (let x = 0; x < W; x++) { pushOut(x, 0); pushOut(x, H - 1); }
+      for (let y = 0; y < H; y++) { pushOut(0, y); pushOut(W - 1, y); }
+      for (let h = 0; h < q.length; h++) {
+        const cur = q[h], x = cur % W, y = (cur / W) | 0;
+        if (x > 0) pushOut(x - 1, y);
+        if (x < W - 1) pushOut(x + 1, y);
+        if (y > 0) pushOut(x, y - 1);
+        if (y < H - 1) pushOut(x, y + 1);
+      }
+      const seen = new Uint8Array(N);
+      for (let i0 = 0; i0 < N; i0++) {
+        if (outside[i0] || seen[i0] || isLandAt(i0)) continue;
+        const comp = [i0], hq = [i0];
+        seen[i0] = 1;
+        for (let h = 0; h < hq.length; h++) {
+          const cur = hq[h], x = cur % W, y = (cur / W) | 0;
+          const nb = [];
+          if (x > 0) nb.push(cur - 1);
+          if (x < W - 1) nb.push(cur + 1);
+          if (y > 0) nb.push(cur - W);
+          if (y < H - 1) nb.push(cur + W);
+          for (const ni of nb) {
+            if (seen[ni] || outside[ni] || isLandAt(ni)) continue;
+            seen[ni] = 1; hq.push(ni); comp.push(ni);
+          }
+        }
+        const counts = new Map();
+        for (const cur of comp) {
+          const x = cur % W, y = (cur / W) | 0;
+          const nb = [];
+          if (x > 0) nb.push(cur - 1);
+          if (x < W - 1) nb.push(cur + 1);
+          if (y > 0) nb.push(cur - W);
+          if (y < H - 1) nb.push(cur + W);
+          for (const ni of nb) {
+            if (!isLandAt(ni)) continue;
+            const id = this.islandId[ni];
+            if (id) counts.set(id, (counts.get(id) || 0) + 1);
+          }
+        }
+        if (counts.size !== 1) continue; // пустота между разными островами — не трогаем
+        const fillId = counts.keys().next().value;
+        for (const cur of comp) {
+          this.type[cur] = ISLAND;
+          this.islandId[cur] = fillId;
+          addTileToIsland(fillId, cur % W, (cur / W) | 0);
+        }
+        changed = true;
+      }
+      // 2) Одно-клеточные щели-прорези внутри одного острова.
+      for (let y = 1; y < H - 1; y++) {
+        for (let x = 1; x < W - 1; x++) {
+          const i = this.idx(x, y);
+          if (isLandAt(i)) continue;
+          const l = i - 1, r = i + 1, u = i - W, d = i + W;
+          const idl = this.islandId[l], idr = this.islandId[r], idu = this.islandId[u], idd = this.islandId[d];
+          let fillId = 0;
+          if (isLandAt(l) && isLandAt(r) && idl && idl === idr) fillId = idl;
+          else if (isLandAt(u) && isLandAt(d) && idu && idu === idd) fillId = idu;
+          if (!fillId) continue;
+          this.type[i] = ISLAND;
+          this.islandId[i] = fillId;
+          addTileToIsland(fillId, x, y);
+          changed = true;
+        }
+      }
+      if (!changed) break;
+    }
+  }
+
   /** Подращивание островов до выбранного размера: рваные мысы в свободную бездну, без слияния соседей. */
   _growIslands(rng) {
     if (!rng) return;
@@ -3797,12 +3889,22 @@ class GameMap {
       }
     };
 
-    // Рваный контур: крупные угловые лепестки, мелкая шероховатость клеток и мысы.
-    // Вместо ровного овала получаются выступы, острые углы и подрезанные бухты.
+    // Рваный контур: угловые лепестки разной частоты + связный 2D-шум, дающий бухты и мысы
+    // на 2–4 клетки. Радиус ограничен ниже границы прямоугольника spec, поэтому у острова
+    // нет обрезанных ровных сторон по краям заготовки.
+    const shapeSeed = ((rng.next() * 0x7fffffff) | 0) + 1;
+    const valNoise = (fx, fy, sd) => {
+      const ix = Math.floor(fx), iy = Math.floor(fy);
+      const tx = fx - ix, ty = fy - iy;
+      const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+      const v00 = hash2(ix, iy, sd), v10 = hash2(ix + 1, iy, sd);
+      const v01 = hash2(ix, iy + 1, sd), v11 = hash2(ix + 1, iy + 1, sd);
+      return (v00 * (1 - sx) + v10 * sx) * (1 - sy) + (v01 * (1 - sx) + v11 * sx) * sy;
+    };
     const lobeDefs = [];
-    const lobeN = 3 + rng.int(0, 2); // 3..5 лепестков разной частоты
-    const freqs = [2, 3, 5, 4, 6];
-    const amps = [0.17, 0.12, 0.075, 0.05, 0.04];
+    const lobeN = 4 + rng.int(0, 2); // 4..5 лепестков разной частоты
+    const freqs = [2, 3, 4, 5, 7, 9];
+    const amps = [0.095, 0.085, 0.07, 0.06, 0.05, 0.04];
     for (let k = 0; k < lobeN; k++) {
       lobeDefs.push({
         f: freqs[k],
@@ -3811,16 +3913,23 @@ class GameMap {
       });
     }
     const edgeAt = (angle) => {
-      let e = 0.955;
+      let e = 0.77;
       for (const ld of lobeDefs) e += ld.amp * Math.sin(angle * ld.f + ld.ph);
       return e;
     };
+    const minDim = Math.max(5, Math.min(spec.w, spec.h));
+    const eHard = clamp(1 - 1 / minDim - 0.02, 0.72, 0.985);
     for (let ly = 0; ly < spec.h; ly++) {
       for (let lx = 0; lx < spec.w; lx++) {
         const nx = (lx - hx) / rx;
         const ny = (ly - hy) / ry;
         const r = Math.hypot(nx, ny);
-        const e = edgeAt(Math.atan2(ny, nx)) + (rng.next() - 0.5) * 0.16;
+        const ang = Math.atan2(ny, nx);
+        let e = edgeAt(ang);
+        e += (valNoise(lx * 0.34 + 11.3, ly * 0.34 + 7.1, shapeSeed) - 0.5) * 0.34;
+        e += (valNoise(lx * 0.78 + 3.7, ly * 0.78 + 1.9, shapeSeed + 9173) - 0.5) * 0.18;
+        e += (rng.next() - 0.5) * 0.025;
+        if (e > eHard) e = eHard;
         if (r <= e) included.add(idxOf(spec.x + lx, spec.y + ly));
       }
     }
@@ -3845,98 +3954,130 @@ class GameMap {
     for (const idx of required) included.add(idx);
     connectIncluded();
 
-    // Мысы-выступы: узкие «пальцы» и уголки, торчащие из основного контура.
-    const capeCount = 2 + rng.int(0, 2);
-    for (let ci = 0; ci < capeCount; ci++) {
-      const angle = rng.range(0, TAU);
-      const dxA = Math.cos(angle), dyA = Math.sin(angle);
-      let start = -1, bestScore = -1e9;
-      for (const idx of included) {
-        const tx = idx % this.cols, ty = Math.floor(idx / this.cols);
-        const lx = tx - spec.x, ly = ty - spec.y;
-        if (lx < 0 || ly < 0 || lx >= spec.w || ly >= spec.h) continue;
-        if (localNeighbors(idx, included) > 3) continue;
-        const sc = ((lx - hx) / rx) * dxA + ((ly - hy) / ry) * dyA;
-        if (sc > bestScore) { bestScore = sc; start = idx; }
-      }
-      if (start < 0) continue;
-      // Направление мыса — ближайшая сторона света с небольшим случайным перекосом.
-      const dirs4 = [[1, 0], [0, 1], [-1, 0], [0, -1]];
-      let dirX = 1, dirY = 0, bestDot = -1e9;
-      for (const d of dirs4) {
-        const dot = d[0] * dxA + d[1] * dyA + (rng.next() - 0.5) * 0.35;
-        if (dot > bestDot) { bestDot = dot; dirX = d[0]; dirY = d[1]; }
-      }
-      let tx = start % this.cols, ty = Math.floor(start / this.cols);
-      const stepLen = 1 + rng.int(0, 2); // выступ на 1–3 клетки
-      for (let st = 0; st < stepLen; st++) {
-        tx += dirX; ty += dirY;
-        const lx = tx - spec.x, ly = ty - spec.y;
-        if (lx < 0 || ly < 0 || lx >= spec.w || ly >= spec.h) break;
-        included.add(idxOf(tx, ty));
-        // У основания мыса иногда утолщаем его боковой клеткой — получается резкий уступ.
-        if (st === 0 && rng.chance(0.65)) {
-          const px = -dirY, py = dirX;
-          const sgn = rng.chance(0.5) ? 1 : -1;
-          const sx2 = tx + px * sgn, sy2 = ty + py * sgn;
-          const slx = sx2 - spec.x, sly = sy2 - spec.y;
-          if (slx >= 0 && sly >= 0 && slx < spec.w && sly < spec.h) included.add(idxOf(sx2, sy2));
-        }
-      }
-    }
-    connectIncluded();
-
-    // Глубокие бухты-надрезы: выкусываем цепочку из 1–2 клеток от края внутрь,
-    // сохраняя связность и обязательные клетки (алтарь, гейзеры, спавн).
-    const bayCount = 1 + rng.int(0, 2);
-    let baysMade = 0;
-    for (let attempt = 0; attempt < 30 && baysMade < bayCount; attempt++) {
-      const cands = [];
+    // Рваные выступы и бухты по берегу: небольшие блоки в 2–3 клетки, чтобы у контура
+    // не было длинных ровных участков. Обязательные клетки и связность сохраняем.
+    const accentN = 4 + rng.int(0, 4);
+    let accentMade = 0;
+    for (let attempt = 0; attempt < accentN * 6 && accentMade < accentN; attempt++) {
+      const boundary = [];
       for (const idx of included) {
         if (required.has(idx)) continue;
         const nn = localNeighbors(idx, included);
-        if (nn >= 2 && nn <= 3) cands.push(idx);
+        if (nn >= 2 && nn <= 3) boundary.push(idx);
       }
-      if (!cands.length) break;
-      const start = cands[(rng.next() * cands.length) | 0];
-      let tx = start % this.cols, ty = Math.floor(start / this.cols);
-      const cxr = tx - spec.x - hx, cyr = ty - spec.y - hy;
-      const bite = [start];
-      // Внутрь — к центру острова по большей оси.
-      const inX = Math.abs(cxr) > Math.abs(cyr) ? -Math.sign(cxr) : 0;
-      const inY = inX === 0 ? -Math.sign(cyr) : 0;
-      const depth = 1 + (rng.chance(0.35) ? 1 : 0);
-      for (let st = 0; st < depth; st++) {
-        tx += inX; ty += inY;
-        const lx = tx - spec.x, ly = ty - spec.y;
-        if (lx < 0 || ly < 0 || lx >= spec.w || ly >= spec.h) break;
-        const ni = idxOf(tx, ty);
-        if (!included.has(ni) || required.has(ni)) break;
-        bite.push(ni);
-      }
-      if (included.size - bite.length < required.size + 6) continue;
-      for (const b of bite) included.delete(b);
-      if (!isConnected(included)) {
-        for (const b of bite) included.add(b);
+      if (!boundary.length) break;
+      const start = boundary[(rng.next() * boundary.length) | 0];
+      const sx = start % this.cols, sy = Math.floor(start / this.cols);
+      const cxr = sx - spec.x - hx, cyr = sy - spec.y - hy;
+      const outX = cxr === 0 ? (rng.chance(0.5) ? 1 : -1) : Math.sign(cxr);
+      const outY = cyr === 0 ? (rng.chance(0.5) ? 1 : -1) : Math.sign(cyr);
+      const horiz = Math.abs(cxr) * ry >= Math.abs(cyr) * rx;
+      if (rng.chance(0.52)) {
+        // Мыс: 2–4 клетки снаружи, шириной хотя бы в две клетки.
+        const dx = horiz ? outX : 0, dy = horiz ? 0 : outY;
+        const px = horiz ? 0 : (rng.chance(0.5) ? 1 : -1);
+        const py = horiz ? (rng.chance(0.5) ? 1 : -1) : 0;
+        const plan = [];
+        const canAdd = (x, y) => {
+          if (x < 1 || y < 1 || x >= this.cols - 1 || y >= this.rows - 1) return false;
+          const ii = idxOf(x, y);
+          return this.type[ii] === VOID && this.islandId[ii] === 0 && !included.has(ii);
+        };
+        const bx = sx + dx, by = sy + dy;
+        if (canAdd(bx, by)) plan.push([bx, by]);
+        if (canAdd(bx + px, by + py)) plan.push([bx + px, by + py]);
+        if (rng.chance(0.45) && canAdd(bx + dx, by + dy)) plan.push([bx + dx, by + dy]);
+        if (rng.chance(0.35) && canAdd(sx + px, sy + py)) plan.push([sx + px, sy + py]);
+        if (plan.length >= 2) {
+          for (const p2 of plan) included.add(idxOf(p2[0], p2[1]));
+          accentMade++;
+        }
       } else {
-        baysMade++;
+        // Бухта: выкусываем 2–3 клетки внутрь, сохраняя связность и обязательные клетки.
+        const ix = horiz ? -outX : 0, iy = horiz ? 0 : -outY;
+        const px = horiz ? 0 : (rng.chance(0.5) ? 1 : -1);
+        const py = horiz ? (rng.chance(0.5) ? 1 : -1) : 0;
+        const cells = [start];
+        const c2 = idxOf(sx + ix, sy + iy);
+        if (included.has(c2)) cells.push(c2);
+        const c3 = idxOf(sx + ix + px, sy + iy + py);
+        if (included.has(c3)) cells.push(c3);
+        if (rng.chance(0.55)) {
+          const c4 = idxOf(sx + px, sy + py);
+          if (included.has(c4)) cells.push(c4);
+        }
+        const uniq = Array.from(new Set(cells));
+        if (uniq.length >= 2 && !uniq.some(ii => required.has(ii)) && included.size - uniq.length >= required.size + 10) {
+          for (const ii of uniq) included.delete(ii);
+          if (isConnected(included)) accentMade++;
+          else for (const ii of uniq) included.add(ii);
+        }
       }
     }
 
-    // Лёгкое «обкусывание» внешних клеток (углы и выступы), но острые одно-клеточные
-    // мысы не трогаем — они и дают рваный силуэт.
-    const removable = [];
-    for (const idx of included) {
-      if (required.has(idx)) continue;
-      const nn = localNeighbors(idx, included);
-      if (nn >= 2 && nn <= 3) removable.push(idx);
-    }
-    rng.shuffle(removable);
-    for (const idx of removable) {
-      if (!rng.chance(0.24)) continue;
-      if (included.size <= required.size + 4) break;
-      included.delete(idx);
-      if (!isConnected(included)) included.add(idx);
+    // Внутри остров должен быть сплошным: засыпаем замкнутые дыры, затягиваем одно-клеточные
+    // щели/надрезы и утолщаем случайные одно-клеточные перемычки. Внешний контур остаётся рваным.
+    if (!spec.homeOverlay) {
+      // 1) Замкнутые пустоты, недостижимые извне.
+      const outside = new Uint8Array(this.cols * this.rows);
+      const oq = [];
+      const pushOut = (ii) => {
+        if (included.has(ii) || outside[ii]) return;
+        outside[ii] = 1; oq.push(ii);
+      };
+      for (let x = 0; x < this.cols; x++) { pushOut(x); pushOut((this.rows - 1) * this.cols + x); }
+      for (let y = 0; y < this.rows; y++) { pushOut(y * this.cols); pushOut(y * this.cols + this.cols - 1); }
+      for (let h = 0; h < oq.length; h++) {
+        const cur = oq[h], x = cur % this.cols, y = Math.floor(cur / this.cols);
+        if (x > 0) pushOut(cur - 1);
+        if (x < this.cols - 1) pushOut(cur + 1);
+        if (y > 0) pushOut(cur - this.cols);
+        if (y < this.rows - 1) pushOut(cur + this.cols);
+      }
+      for (let i = 0; i < this.cols * this.rows; i++) {
+        if (!included.has(i) && !outside[i] && this.type[i] === VOID) included.add(i);
+      }
+      // 2) Одно-клеточные щели, прорези и узкие надрезы (шириной в одну клетку).
+      let minx = this.cols, maxx = -1, miny = this.rows, maxy = -1;
+      for (const idx of included) {
+        const x = idx % this.cols, y = Math.floor(idx / this.cols);
+        if (x < minx) minx = x; if (x > maxx) maxx = x;
+        if (y < miny) miny = y; if (y > maxy) maxy = y;
+      }
+      minx = Math.max(0, minx - 1); maxx = Math.min(this.cols - 1, maxx + 1);
+      miny = Math.max(0, miny - 1); maxy = Math.min(this.rows - 1, maxy + 1);
+      for (let pass = 0; pass < 3; pass++) {
+        let changed = false;
+        for (let y = miny; y <= maxy; y++) {
+          for (let x = minx; x <= maxx; x++) {
+            const ii = y * this.cols + x;
+            if (included.has(ii) || this.type[ii] !== VOID || this.islandId[ii] !== 0) continue;
+            const L = x > 0 && included.has(ii - 1), R = x < this.cols - 1 && included.has(ii + 1);
+            const U = y > 0 && included.has(ii - this.cols), D = y < this.rows - 1 && included.has(ii + this.cols);
+            if ((L && R) || (U && D) || ((L ? 1 : 0) + (R ? 1 : 0) + (U ? 1 : 0) + (D ? 1 : 0) >= 3)) {
+              included.add(ii); changed = true;
+            }
+          }
+        }
+        if (!changed) break;
+      }
+      // 3) Одно-клеточные перемычки-«ниточки» утолщаем в стороны.
+      const snap = Array.from(included);
+      for (const idx of snap) {
+        if (required.has(idx)) continue;
+        const x = idx % this.cols, y = Math.floor(idx / this.cols);
+        if (x < 1 || y < 1 || x >= this.cols - 1 || y >= this.rows - 1) continue;
+        const L = included.has(idx - 1), R = included.has(idx + 1);
+        const U = included.has(idx - this.cols), D = included.has(idx + this.cols);
+        if (!((L && R && !U && !D) || (U && D && !L && !R))) continue;
+        const addAt = (nx, ny) => {
+          if (nx < 1 || ny < 1 || nx >= this.cols - 1 || ny >= this.rows - 1) return;
+          const ni = ny * this.cols + nx;
+          if (!included.has(ni) && this.type[ni] === VOID && this.islandId[ni] === 0) included.add(ni);
+        };
+        if (L && R) { addAt(x, y - 1); addAt(x, y + 1); }
+        else { addAt(x - 1, y); addAt(x + 1, y); }
+      }
     }
     connectIncluded();
 
@@ -12726,7 +12867,128 @@ class Renderer {
     this.canvas.width = Math.round(this.W * this.dpr);
     this.canvas.height = Math.round(this.H * this.dpr);
     this._skyBase = null;
+    this._cloudStrip = null;
+    this._atmosStrip = null;
     this._rebuildSkyGrad();
+  }
+
+  /** Рисует горизонтально зацикленную полосу, обрезая drawImage строго по видимой части экрана. */
+  _drawRepeatStrip(ctx, canvas, sw, sh, ox) {
+    const W = this.W || 1024;
+    let start = ox - sw;
+    while (start < W) {
+      const dx0 = Math.max(0, start), dx1 = Math.min(W, start + sw);
+      if (dx1 > dx0) {
+        const a = (dx0 - start) / sw, b = (dx1 - start) / sw;
+        const sx0 = Math.max(0, Math.floor(a * canvas.width));
+        const ex0 = Math.min(canvas.width, Math.ceil(b * canvas.width));
+        if (ex0 > sx0) {
+          const destX = start + (sx0 / canvas.width) * sw;
+          const destW = ((ex0 - sx0) / canvas.width) * sw;
+          ctx.drawImage(canvas, sx0, 0, ex0 - sx0, canvas.height, destX, 0, destW, sh);
+        }
+      }
+      start += sw;
+    }
+  }
+
+  /**
+   * Заранее склеенная бесшовная полоса всех слоёв облаков (1920×H): три слоя параллакса
+   * рисуются один раз в единую текстуру и каждый кадр кладутся одним-двумя блитами вместо
+   * 6–12 больших полупрозрачных текстур. Заметно ускоряет небо на слабых GPU/CPU.
+   */
+  _ensureCloudStrip() {
+    const W = this.W || 1024, H = this.H || 768;
+    const theme = this.theme;
+    const layers = this.cloudLayers;
+    if (!theme || !layers || !layers.length) return null;
+    const dpr = this.dpr || 1;
+    const SW = 1920;
+    const SH = Math.max(1, Math.round(H));
+    let res = Math.min(2, Math.max(0.5, dpr));
+    const MAX_DIM = 2048;
+    if (SW * res > MAX_DIM) res = MAX_DIM / SW;
+    if (SH * res > MAX_DIM) res = Math.min(res, MAX_DIM / SH);
+    const key = theme.seed + '|' + W + 'x' + H + '|' + dpr + '|' + res.toFixed(3);
+    if (this._cloudStrip && this._cloudStrip.key === key) return this._cloudStrip;
+    try {
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(SW * res));
+      c.height = Math.max(1, Math.round(SH * res));
+      const x = c.getContext('2d');
+      x.scale(c.width / SW, c.height / SH);
+      // Делители 1920 подобраны под исходные масштабы слоёв: 960 / 640 / 1920.
+      const divs = [2, 3, 1];
+      for (let li = 0; li < layers.length; li++) {
+        const L = layers[li];
+        const div = divs[li] || 1;
+        const tw = SW / div, th = tw * 0.5;
+        const ox = ((L.ox || 0) + li * 137) % tw;
+        const oy = ((L.oy || 0) + li * 73) % th;
+        x.globalAlpha = L.alpha;
+        for (let px = ox - tw; px < SW; px += tw) {
+          for (let py = oy - th; py < SH; py += th) {
+            x.drawImage(L.tex, px, py, tw, th);
+          }
+        }
+      }
+      x.globalAlpha = 1;
+      this._cloudStrip = { key, canvas: c, w: SW, h: SH, speed: 7.5, px: 0.075 };
+      return this._cloudStrip;
+    } catch (err) {
+      this._cloudStrip = { key, canvas: null, w: SW, h: SH, speed: 7.5, px: 0.075 };
+      return null;
+    }
+  }
+
+  /**
+   * Склеенная полоса передней дымки и облачных перьев: перья и нижний туман собираются
+   * в одну текстуру 1920×H и каждый кадр кладутся одним-двумя блитами вместо 8 больших
+   * полупрозрачных текстур. Параллакс и плавное движение сохраняются общей прокруткой.
+   */
+  _ensureAtmosStrip() {
+    const W = this.W || 1024, H = this.H || 768;
+    const theme = this.theme;
+    const wisps = this.wispLayers;
+    const tex = this.cloudLayers && this.cloudLayers[0] ? this.cloudLayers[0].tex : null;
+    if (!theme || !wisps || !wisps.length || !tex) return null;
+    const dpr = this.dpr || 1;
+    const SW = 1920;
+    const SH = Math.max(1, Math.round(H));
+    let res = Math.min(2, Math.max(0.5, dpr));
+    const MAX_DIM = 2048;
+    if (SW * res > MAX_DIM) res = MAX_DIM / SW;
+    if (SH * res > MAX_DIM) res = Math.min(res, MAX_DIM / SH);
+    const mistK = ((theme.mist ? theme.mist.alpha : 0.2) / 0.2);
+    const key = theme.seed + '|' + W + 'x' + H + '|' + dpr + '|' + res.toFixed(3);
+    if (this._atmosStrip && this._atmosStrip.key === key) return this._atmosStrip;
+    try {
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(SW * res));
+      c.height = Math.max(1, Math.round(SH * res));
+      const x = c.getContext('2d');
+      x.scale(c.width / SW, c.height / SH);
+      const addLayer = (t, tw, th, yCenter, alpha, ox0) => {
+        const th0 = tw * (t.height / t.width);
+        x.globalAlpha = alpha;
+        const ox = ox0 % tw;
+        for (let px = ox - tw; px < SW; px += tw) {
+          x.drawImage(t, px, yCenter - th0 * 0.5, tw, th0);
+        }
+        x.globalAlpha = 1;
+      };
+      // Перья (ширина 960/1920, пропорции 4:1)
+      addLayer(wisps[0].tex, 960, 240, H * (wisps[0].y || 0.26), wisps[0].alpha, wisps[0].ox || 0);
+      if (wisps[1]) addLayer(wisps[1].tex, 1920, 480, H * (wisps[1].y || 0.62), wisps[1].alpha, wisps[1].ox || 0);
+      // Нижний туман бездны (ширина 960/1920, пропорции 2:1)
+      addLayer(tex, 960, 480, H * 0.9, 0.15 * mistK, 40);
+      addLayer(tex, 1920, 960, H * 1.04, 0.2 * mistK, 380);
+      this._atmosStrip = { key, canvas: c, w: SW, h: SH, speed: 17, px: 1.15 };
+      return this._atmosStrip;
+    } catch (err) {
+      this._atmosStrip = { key, canvas: null, w: SW, h: SH, speed: 17, px: 1.15 };
+      return null;
+    }
   }
 
   _rebuildSkyGrad() {
@@ -12895,6 +13157,8 @@ class Renderer {
     this.milkyStars = makeMilkyStars(120, starPalette);
     this._debris = null;
     this._skyBase = null;
+    this._cloudStrip = null;
+    this._atmosStrip = null;
     if (this.ctx) this._rebuildSkyGrad();
     return this.theme;
   }
@@ -13177,17 +13441,12 @@ class Renderer {
     // Ползунок «Облачность фона» в графике плавно меняет их плотность (0 — облаков нет).
     const cloudK = (this.gfx && typeof this.gfx.cloudiness === 'number') ? clamp(this.gfx.cloudiness, 0, 1) : 1;
     if (cloudK > 0.001) {
-      for (const L of this.cloudLayers) {
-        const tw = L.tex.width * L.scale;
-        const th = L.tex.height * L.scale;
-        const ox = mod(t * L.speed - camX * zoom * L.px + L.ox, tw);
-        const oy = mod(t * L.speed * 0.22 - camY * zoom * L.py + L.oy, th);
-        ctx.globalAlpha = L.alpha * cloudK;
-        for (let x = ox - tw; x < W; x += tw) {
-          for (let y = oy - th; y < H; y += th) {
-            ctx.drawImage(L.tex, x, y, tw, th);
-          }
-        }
+      const strip = this._ensureCloudStrip();
+      if (strip && strip.canvas) {
+        const sw = strip.w, sh = strip.h;
+        const ox = mod(t * strip.speed - camX * zoom * strip.px + 40, sw);
+        ctx.globalAlpha = cloudK;
+        this._drawRepeatStrip(ctx, strip.canvas, sw, sh, ox);
       }
     }
     ctx.globalAlpha = 1;
@@ -13213,7 +13472,7 @@ class Renderer {
     // Лианы рисуются МЕЖДУ ними: они свисают с карниза, но не перекрывают землю острова ниже по сетке карты —
     // наоборот, клетки острова перекрывают лианы.
     const cache = this._ensureStaticCache();
-    if (cache && cache.cliffs && cache.tops) {
+    if (cache && cache.terrain) {
       const hMax = MAP_H + 84;
       const ss = cache.ss || 1;
       const sx0 = clamp(Math.floor(b.left) - 2, 0, MAP_W - 1);
@@ -13222,11 +13481,8 @@ class Renderer {
       const sy1 = clamp(Math.ceil(b.bottom) + 92, 0, hMax);
       const sw = sx1 - sx0, sh = sy1 - sy0;
       if (sw > 0 && sh > 0) {
-        ctx.drawImage(cache.cliffs, sx0 * ss, sy0 * ss, sw * ss, sh * ss, sx0, sy0, sw, sh);
-        this.drawVines(ctx, time, b);
-        ctx.drawImage(cache.tops, sx0 * ss, sy0 * ss, sw * ss, sh * ss, sx0, sy0, sw, sh);
-      } else {
-        this.drawVines(ctx, time, b);
+        // Единый запечённый слой: скалы → лианы → поверхность островов. Один блит на кадр.
+        ctx.drawImage(cache.terrain, sx0 * ss, sy0 * ss, sw * ss, sh * ss, sx0, sy0, sw, sh);
       }
     } else {
       this.drawCliffs(ctx, b);
@@ -14242,6 +14498,9 @@ Object.assign(Renderer.prototype, {
   _terrainCacheScale(w, h) {
     // На программном канвасе статичные слои масштабируются каждый кадр — 1x заметно дешевле.
     if (this._softCanvas) return 1;
+    // Фон под титульным меню показывается при zoom=1 и медленно дрейфует — 1x достаточно
+    // и заметно ускоряет пересборку карты при смене формы/размера.
+    if (this.ui && this.ui.titleOpen) return 1;
     // Два статичных слоя (скалы и поверхность островов вместе с деревьями): держим память в разумных пределах.
     const MAX_PX = 6.5e6;
     return clamp(Math.sqrt(MAX_PX / Math.max(1, w * h)), 1, 2);
@@ -14251,7 +14510,20 @@ Object.assign(Renderer.prototype, {
   _ensureStaticCache() {
     const game = this.game, map = game.map;
     const ss = this._terrainCacheScale(MAP_W, MAP_H + 84);
-    const key = (game.seed >>> 0) + '|' + map.cols + 'x' + map.rows + '|' + MAP_W + 'x' + MAP_H + '|v' + (map.version || 0) + '|s' + ss.toFixed(2);
+    // На титульном экране камера лишь слегка дрейфует вокруг стартовой точки, поэтому
+    // достаточно запечь только видимую область с запасом — переключение формы карты
+    // становится почти мгновенным даже на большой карте.
+    const partial = !!(this.ui && this.ui.titleOpen);
+    let pb = { x0: 0, y0: 0, x1: map.cols - 1, y1: map.rows - 1 };
+    if (partial) {
+      const vb = this.getVisibleBounds();
+      pb = {
+        x0: Math.max(0, vb.x0 - 2), y0: Math.max(0, vb.y0 - 2),
+        x1: Math.min(map.cols - 1, vb.x1 + 2), y1: Math.min(map.rows - 1, vb.y1 + 2)
+      };
+    }
+    const regKey = partial ? ('|p' + pb.x0 + ',' + pb.y0 + ',' + pb.x1 + ',' + pb.y1) : '';
+    const key = (game.seed >>> 0) + '|' + map.cols + 'x' + map.rows + '|' + MAP_W + 'x' + MAP_H + '|v' + (map.version || 0) + '|s' + ss.toFixed(2) + regKey;
     if (this._staticCache && this._staticCache.key === key) return this._staticCache;
     try {
       const cw = Math.max(1, Math.round(MAP_W * ss));
@@ -14260,44 +14532,57 @@ Object.assign(Renderer.prototype, {
       cliffs.width = cw; cliffs.height = ch;
       const cx = cliffs.getContext('2d');
       cx.scale(ss, ss);
-      this.drawCliffs(cx, { x0: 0, x1: map.cols - 1, y0: 0, y1: map.rows - 1 });
-      this.drawCliffClouds(cx, map);
+      this.drawCliffs(cx, pb);
+      this.drawCliffClouds(cx, map, pb);
+      // Лианы запекаем между скалами и поверхностью островов: их колыхание больше не
+      // требует отдельного слоя и второго полноэкранного блита каждый кадр.
+      this.drawVines(cx, 0, null, true, pb);
       const tops = document.createElement('canvas');
       tops.width = cw; tops.height = ch;
       const tx = tops.getContext('2d');
       tx.scale(ss, ss);
-      for (let ty = 0; ty < map.rows; ty++) {
-        for (let x = 0; x < map.cols; x++) {
+      for (let ty = pb.y0; ty <= pb.y1; ty++) {
+        for (let x = pb.x0; x <= pb.x1; x++) {
           if (map.isLand(x, ty)) this.drawIslandTop(tx, x, ty);
         }
       }
       // Органические переходы почв и лесной подстилки поверх всех плит.
       this.drawSoilTransitions(tx);
       // Сплошные наземные детали и растительность по мировым координатам (без сетки тайлов).
-      this.drawGroundCover(tx);
+      this.drawGroundCover(tx, pb);
       // Корневые занавеси и кустики на карнизах (пекутся в слой островов).
-      this.drawEdgeCurtains(tx);
-      this.drawVineBushes(tx);
+      this.drawEdgeCurtains(tx, pb);
+      this.drawVineBushes(tx, pb);
       // Деревья тоже запекаем в слой поверхности островов: они статичны, а отдельный полноэкранный
       // слой каждый кадр стоил лишнего композитинга (особенно на программном канвасе).
       const trees = map.trees || [];
+      const treeB = {
+        left: pb.x0 * TILE - 120, right: (pb.x1 + 1) * TILE + 120,
+        top: pb.y0 * TILE - 160, bottom: (pb.y1 + 1) * TILE + 80
+      };
       for (const tr of trees) {
         if (tr.kind && tr.kind.indexOf('prop_') === 0) continue;
+        if (partial && (tr.x < treeB.left || tr.x > treeB.right || tr.y < treeB.top || tr.y > treeB.bottom)) continue;
         try { this.drawTree(tx, tr, 0); } catch (err) {}
       }
-      this._staticCache = { key, cliffs, tops, ss, treesBaked: true };
+      // Склеиваем скалы, лианы и поверхность островов в один статичный слой.
+      cx.setTransform(1, 0, 0, 1, 0, 0);
+      cx.drawImage(tops, 0, 0);
+      this._staticCache = { key, terrain: cliffs, cliffs: null, tops: null, ss, treesBaked: true };
       return this._staticCache;
     } catch (err) {
-      this._staticCache = { key, cliffs: null, tops: null, ss: 1 };
+      this._staticCache = { key, terrain: null, cliffs: null, tops: null, ss: 1 };
       return null;
     }
   },
 
   /** Мягкая облачная дымка, обнимающая нижние кромки скал (часть статичного кэша). */
-  drawCliffClouds(ctx, map) {
+  drawCliffClouds(ctx, map, bounds) {
     const seed = this.game.seed >>> 0;
-    for (let y = 0; y < map.rows; y++) {
-      for (let x = 0; x < map.cols; x++) {
+    const hy0 = bounds ? bounds.y0 : 0, hy1 = bounds ? bounds.y1 : map.rows - 1;
+    const hx0 = bounds ? bounds.x0 : 0, hx1 = bounds ? bounds.x1 : map.cols - 1;
+    for (let y = hy0; y <= hy1; y++) {
+      for (let x = hx0; x <= hx1; x++) {
         if (!map.isLand(x, y) || map.isLand(x, y + 1)) continue;
         const h = hash2(x, y, (seed & 1023) + 311);
         if (h < 0.3) continue;
@@ -14517,27 +14802,13 @@ Object.assign(Renderer.prototype, {
     const t = (typeof performance !== 'undefined' ? performance.now() : Date.now()) / 1000;
     const cam = this.game.camera;
     const mistK = ((this.theme && this.theme.mist ? this.theme.mist.alpha : 0.2) / 0.2);
-    const layers = [
-      { y: H * 0.9, sc: 2.3, sp: 11, a: 0.15 * mistK, ox: 40 },
-      { y: H * 1.04, sc: 2.9, sp: 18, a: 0.2 * mistK, ox: 380 }
-    ];
     ctx.save();
     const wispsOn = this.wispLayers && (!this.gfx || this.gfx.wisps !== false);
-    if (wispsOn) {
-      // Передний план: тонкие облачные «перья» проплывают перед островами (параллакс > 1, быстрее мира)
-      for (const L of this.wispLayers) {
-        const tw = L.tex.width * L.sc, th = L.tex.height * L.sc;
-        const ox = mod(t * L.sp - cam.x * cam.zoom * L.px + L.ox, tw);
-        ctx.globalAlpha = L.alpha;
-        for (let x = ox - tw; x < W; x += tw) ctx.drawImage(L.tex, x, H * L.y - th * 0.5, tw, th);
-      }
-      // Нижняя дымка бездны: два текстурных слоя
-      for (const L of layers) {
-        const tw = tex.width * L.sc, th = tex.height * L.sc;
-        const ox = mod(t * L.sp - cam.x * cam.zoom * 0.3 + L.ox, tw);
-        ctx.globalAlpha = L.a;
-        for (let x = ox - tw; x < W; x += tw) ctx.drawImage(tex, x, L.y - th * 0.5, tw, th);
-      }
+    const strip = wispsOn ? this._ensureAtmosStrip() : null;
+    if (strip && strip.canvas) {
+      const sw = strip.w, sh = strip.h;
+      const ox = mod(t * strip.speed - cam.x * cam.zoom * strip.px + 260, sw);
+      this._drawRepeatStrip(ctx, strip.canvas, sw, sh, ox);
     } else {
       // Экономный режим (передние облака выключены): один дешёвый градиент у нижнего края вместо
       // двух больших текстурных блитов — заметно легче для слабых видеокарт.
@@ -15220,7 +15491,95 @@ Object.assign(Renderer.prototype, {
     ctx.restore();
   },
 
+  /** Отрисовка горного пика: тело кэшируется в спрайт (статично), у вулкана поверх идёт живой дым. */
   drawPeak(ctx, p, time) {
+    const spr = this._ensurePeakSprite(p);
+    if (spr) ctx.drawImage(spr.canvas, spr.ox, spr.oy, spr.w, spr.h);
+    else this._paintPeakBody(ctx, p);
+    if ((p.biome || 0) === BIOME_VOLCANIC) this.drawPeakSmoke(ctx, p, time);
+  },
+
+  _ensurePeakSprite(p) {
+    if (p._peakSprite !== undefined) return p._peakSprite;
+    try {
+      const cx = (p.x + 0.5) * TILE, cy = (p.y + 0.5) * TILE, by = cy + 10;
+      const s = p.size, seed = p.seed;
+      const H = (k) => hash2(seed, k, 71);
+      const h = (21.5 + s * 6.4) * (0.92 + H(11) * 0.15);
+      const hw = (15.5 + s * 3.0) * (0.94 + H(12) * 0.12);
+      const ox = cx - hw * 2.55 - 14, oy = by - h * 1.35 - 18;
+      const w = hw * 5.1 + 28, hh = h * 1.35 + 18 + 28;
+      // Запас под максимальный зум и HiDPI: спрайт горы не должен мылиться/пикселиться
+      // при приближении камеры (раньше кэш был 1x и растягивался).
+      const res = Math.min(4, Math.max(2, (this.dpr || 1) * ZOOM_MAX));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(w * res));
+      c.height = Math.max(1, Math.round(hh * res));
+      const x = c.getContext('2d');
+      x.scale(res, res);
+      x.translate(-ox, -oy);
+      this._paintPeakBody(x, p);
+      p._peakSprite = { canvas: c, ox, oy, w, h: hh };
+    } catch (err) {
+      p._peakSprite = null;
+    }
+    return p._peakSprite;
+  },
+
+  /** Чёрный дым и искры вулкана (динамическая часть пика). */
+  drawPeakSmoke(ctx, p, time) {
+    const cx = (p.x + 0.5) * TILE, cy = (p.y + 0.5) * TILE, by = cy + 10;
+    const s = p.size, seed = p.seed;
+    const H = (k) => hash2(seed, k, 71);
+    const h = (21.5 + s * 6.4) * (0.92 + H(11) * 0.15);
+    const hw = (15.5 + s * 3.0) * (0.94 + H(12) * 0.12);
+    const craterY = by - h * 0.9;
+    const smokeDark = softSmokeSprite(16, 14, 20);
+    const smokeMid = softSmokeSprite(142, 136, 146);
+    const smokeWarm = softSmokeSprite(220, 120, 70);
+    const tsec = (typeof time === 'number' ? time : 0) / 1000;
+    ctx.save();
+    for (let i = 0; i < 11; i++) {
+      const ph = (tsec * 0.05 + i / 11 + (seed % 17) * 0.013) % 1;
+      const rise = ph * h * 1.68;
+      const sx = cx + Math.sin(tsec * 0.55 + i * 1.7 + seed * 0.01) * hw * 0.22 + ph * ph * hw * (0.5 + i * 0.045);
+      const sy = craterY - 5 - rise;
+      const rr = (5.2 + ph * 17.0) * (0.84 + s * 0.08);
+      const a = Math.min(0.98, (1 - ph) * (0.8 + 0.14 * Math.sin(tsec * 0.8 + i)));
+      ctx.globalAlpha = a * 0.62;
+      ctx.drawImage(smokeMid, sx - rr * 1.3, sy - rr * 1.08, rr * 2.6, rr * 2.16);
+      ctx.globalAlpha = a * 0.98;
+      ctx.drawImage(smokeDark, sx - rr * 0.8 + 1.0, sy - rr * 0.72 + 0.8, rr * 1.6, rr * 1.44);
+    }
+    for (let i = 0; i < 5; i++) {
+      const ph = (tsec * 0.11 + i * 0.2) % 1;
+      const rr = 3.8 + ph * 8.5;
+      ctx.globalAlpha = (1 - ph) * 0.7;
+      ctx.drawImage(smokeMid, cx - rr * 1.25 + ph * 4, craterY - 4 - ph * 18 - rr * 0.85, rr * 2.5, rr * 2.0);
+      ctx.globalAlpha = (1 - ph) * 0.9;
+      ctx.drawImage(smokeDark, cx - rr * 0.76 + ph * 4, craterY - 4 - ph * 18 - rr * 0.62, rr * 1.52, rr * 1.32);
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 4; i++) {
+      const ph = (tsec * 0.085 + i * 0.25) % 1;
+      const rr = 3.5 + ph * 9.5;
+      ctx.globalAlpha = (1 - ph) * 0.36;
+      ctx.drawImage(smokeWarm, cx - rr - ph * 3, craterY - 2 - rr * 0.9, rr * 2, rr * 1.8);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    for (let i = 0; i < 7; i++) {
+      const ph = (tsec * (0.32 + i * 0.045) + i * 0.17 + seed * 0.01) % 1;
+      const ex = cx + Math.sin(tsec * 0.8 + i * 2.1 + seed) * hw * 0.24 + ph * hw * 0.5;
+      const ey = craterY - 4 - ph * h * 1.2;
+      const ea = (1 - ph) * 0.8;
+      ctx.fillStyle = 'rgba(255, 178, 96, ' + ea.toFixed(3) + ')';
+      ctx.beginPath(); ctx.arc(ex, ey, 0.7 + (i % 3) * 0.32, 0, TAU); ctx.fill();
+    }
+    ctx.restore();
+  },
+
+  _paintPeakBody(ctx, p) {
     const cx = (p.x + 0.5) * TILE, cy = (p.y + 0.5) * TILE;
     const by = cy + 10;
     const s = p.size;
@@ -15878,56 +16237,6 @@ Object.assign(Renderer.prototype, {
       ctx.beginPath(); ctx.ellipse(sx, sy, 3.4, 1.6, 0, 0, TAU); ctx.fill();
     }
 
-    // Чёрный дым над вулканом: плотные клубы поднимаются, расходятся по ветру и подсвечены снизу
-    if (isVolcano) {
-      const smokeDark = softSmokeSprite(16, 14, 20);
-      const smokeMid = softSmokeSprite(142, 136, 146);
-      const smokeWarm = softSmokeSprite(220, 120, 70);
-      const tsec = (typeof time === 'number' ? time : 0) / 1000;
-      ctx.save();
-      for (let i = 0; i < 11; i++) {
-        const ph = (tsec * 0.05 + i / 11 + (seed % 17) * 0.013) % 1;
-        const rise = ph * h * 1.68;
-        const sx = cx + Math.sin(tsec * 0.55 + i * 1.7 + seed * 0.01) * hw * 0.22 + ph * ph * hw * (0.5 + i * 0.045);
-        const sy = craterY - 5 - rise;
-        const rr = (5.2 + ph * 17.0) * (0.84 + s * 0.08);
-        const a = Math.min(0.98, (1 - ph) * (0.8 + 0.14 * Math.sin(tsec * 0.8 + i)));
-        // пепельно-серая дымка для объёма + плотное чёрное ядро клуба
-        ctx.globalAlpha = a * 0.62;
-        ctx.drawImage(smokeMid, sx - rr * 1.3, sy - rr * 1.08, rr * 2.6, rr * 2.16);
-        ctx.globalAlpha = a * 0.98;
-        ctx.drawImage(smokeDark, sx - rr * 0.8 + 1.0, sy - rr * 0.72 + 0.8, rr * 1.6, rr * 1.44);
-      }
-      // Плотная струя прямо над жерлом
-      for (let i = 0; i < 5; i++) {
-        const ph = (tsec * 0.11 + i * 0.2) % 1;
-        const rr = 3.8 + ph * 8.5;
-        ctx.globalAlpha = (1 - ph) * 0.7;
-        ctx.drawImage(smokeMid, cx - rr * 1.25 + ph * 4, craterY - 4 - ph * 18 - rr * 0.85, rr * 2.5, rr * 2.0);
-        ctx.globalAlpha = (1 - ph) * 0.9;
-        ctx.drawImage(smokeDark, cx - rr * 0.76 + ph * 4, craterY - 4 - ph * 18 - rr * 0.62, rr * 1.52, rr * 1.32);
-      }
-      // Тёплый отсвет у жерла и в нижних клубах дыма
-      ctx.globalCompositeOperation = 'lighter';
-      for (let i = 0; i < 4; i++) {
-        const ph = (tsec * 0.085 + i * 0.25) % 1;
-        const rr = 3.5 + ph * 9.5;
-        ctx.globalAlpha = (1 - ph) * 0.36;
-        ctx.drawImage(smokeWarm, cx - rr - ph * 3, craterY - 2 - rr * 0.9, rr * 2, rr * 1.8);
-      }
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = 1;
-      // Искры, взлетающие с дымом
-      for (let i = 0; i < 7; i++) {
-        const ph = (tsec * (0.32 + i * 0.045) + i * 0.17 + seed * 0.01) % 1;
-        const ex = cx + Math.sin(tsec * 0.8 + i * 2.1 + seed) * hw * 0.24 + ph * hw * 0.5;
-        const ey = craterY - 4 - ph * h * 1.2;
-        const ea = (1 - ph) * 0.8;
-        ctx.fillStyle = 'rgba(255, 178, 96, ' + ea.toFixed(3) + ')';
-        ctx.beginPath(); ctx.arc(ex, ey, 0.7 + (i % 3) * 0.32, 0, TAU); ctx.fill();
-      }
-      ctx.restore();
-    }
     ctx.restore();
   },
 
@@ -18651,7 +18960,7 @@ Object.assign(Renderer.prototype, {
    * пряди и лианы с листьями, пышные шапки листвы/мха и поникшие вайи. Рисуются в статичный слой
    * поверхности островов после всех плит, чтобы корни и листья свободно свисали за край.
    */
-  drawEdgeCurtains(ctx) {
+  drawEdgeCurtains(ctx, bounds) {
     const map = this.game.map;
     if (!map || !map.isLand) return;
     const seed = (this.game.seed >>> 0) & 1023;
@@ -18787,8 +19096,10 @@ Object.assign(Renderer.prototype, {
       ctx.restore();
     };
 
-    for (let ty = 0; ty < map.rows; ty++) {
-      for (let tx = 0; tx < map.cols; tx++) {
+    const ey0 = bounds ? bounds.y0 : 0, ey1 = bounds ? bounds.y1 : map.rows - 1;
+    const ex0 = bounds ? bounds.x0 : 0, ex1 = bounds ? bounds.x1 : map.cols - 1;
+    for (let ty = ey0; ty <= ey1; ty++) {
+      for (let tx = ex0; tx <= ex1; tx++) {
         if (!map.isLand(tx, ty)) continue;
         if (ty + 1 < map.rows && map.isLand(tx, ty + 1)) continue; // только нижние кромки над бездной
         const bi = (map.biome ? map.biome[map.idx(tx, ty)] : 0) || 0;
@@ -18957,15 +19268,20 @@ Object.assign(Renderer.prototype, {
    * (после земли, перед деревьями), визуально переходят в свисающие вниз лианы. Ходить по ним можно —
    * это чистая декорация, коллизий она не добавляет.
    */
-  drawVineBushes(ctx) {
+  drawVineBushes(ctx, bounds) {
     const map = this.game.map;
     const vines = map && map.vines;
     if (!vines || !vines.length) return;
+    const bx0 = bounds ? bounds.x0 * TILE - 40 : -1e9;
+    const bx1 = bounds ? (bounds.x1 + 1) * TILE + 40 : 1e9;
+    const by0 = bounds ? bounds.y0 * TILE - 60 : -1e9;
+    const by1 = bounds ? (bounds.y1 + 1) * TILE + 80 : 1e9;
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     const seenBush = new Set();
     for (const v of vines) {
+      if (v.x < bx0 || v.x > bx1 || v.y < by0 || v.y > by1) continue;
       const lvs = v.leaves;
       if (!lvs || !lvs.length) continue;
       // У пучка лиан общая розетка у основания — рисуем её один раз на точку крепления.
@@ -19047,7 +19363,7 @@ Object.assign(Renderer.prototype, {
     ctx.restore();
   },
 
-  drawVines(ctx, time, b) {
+  drawVines(ctx, time, b, bakeStatic, bounds) {
     const map = this.game.map;
     const vines = map.vines;
     if (!vines || !vines.length) return;
@@ -19334,6 +19650,23 @@ Object.assign(Renderer.prototype, {
       if (v.flower) drawFlower(tip[0], tip[1] + 1.6, 1.05, v.flower, v.ph * 0.5, 0.38);
     };
 
+    // Запекание в статичный слой карты (без анимации и без спрайтов).
+    if (bakeStatic) {
+      const bx0 = bounds ? bounds.x0 * TILE - 60 : -1e9;
+      const bx1 = bounds ? (bounds.x1 + 1) * TILE + 60 : 1e9;
+      const by0 = bounds ? bounds.y0 * TILE - 20 : -1e9;
+      const by1 = bounds ? (bounds.y1 + 1) * TILE + 180 : 1e9;
+      ctx.save();
+      for (const v of vines) {
+        if (v.x < bx0 || v.x > bx1 || v.y < by0 || v.y > by1) continue;
+        ctx.save();
+        ctx.translate(v.x, v.y);
+        paintVine(ctx, v, 0);
+        ctx.restore();
+      }
+      ctx.restore();
+      return;
+    }
     // Спрайты стеблей: тяжёлая геометрия (листья, завитки, градиенты) рисуется один раз,
     // а каждый кадр стебель кладётся одним drawImage со сдвигом-колыханием.
     // Масштаб спрайта стебля: ровно под плотность экрана (без лишнего перерасхода пикселей).
@@ -20014,6 +20347,37 @@ Object.assign(Renderer.prototype, {
   /** Высокие декорации биомов (рисуются вместе с деревьями, с сортировкой по глубине). */
   drawProp(ctx, p, time) {
     const kind = p.prop;
+    // Тяжёлые многолистные растения биомов запекаем в спрайт: геометрия листьев/лепестков
+    // рисуется один раз, а каждый кадр — один drawImage. Заметно разгружает леса и поляны.
+    if ((kind === 'giant_fern' || kind === 'big_flower') && !p._bakingProp) {
+      const s = p.s || 1;
+      // Тот же запас под зум/HiDPI, что и у гор: иначе крупные папоротники и цветы
+      // при приближении камеры выглядят ступенчатыми.
+      const res = Math.min(4, Math.max(2, (this.dpr || 1) * ZOOM_MAX));
+      const key = res.toFixed(2) + '|' + String(p.seed);
+      const padW = 34 * s, padTop = 40 * s, padBot = 8 * s;
+      let spr = p._propSprite;
+      if (!spr || spr.key !== key) {
+        try {
+          const c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(padW * 2 * res));
+          c.height = Math.max(1, Math.round((padTop + padBot) * res));
+          const x = c.getContext('2d');
+          x.scale(res, res);
+          x.translate(padW, padTop);
+          const q = Object.assign({}, p, { x: 0, y: 0, _bakingProp: true });
+          this.drawProp(x, q, 0);
+          spr = { key, canvas: c, padW, padTop, padBot };
+        } catch (err) {
+          spr = null;
+        }
+        p._propSprite = spr;
+      }
+      if (spr) {
+        ctx.drawImage(spr.canvas, p.x - spr.padW, p.y - spr.padTop, spr.padW * 2, spr.padTop + spr.padBot);
+        return;
+      }
+    }
     ctx.save();
     ctx.translate(p.x, p.y);
     const s = p.s;
@@ -31408,16 +31772,21 @@ class UI {
       this.titleSize.addEventListener('click', (e) => {
         const btn = e.target.closest ? e.target.closest('[data-size]') : null;
         if (!btn) return;
+        if (this.titleOptions.size === btn.dataset.size) return;
         this.titleOptions.size = btn.dataset.size;
         this.game.sound.unlock(); this.game.sound.play('click');
         this.syncTitleUi();
+        this.refreshTitleBackdrop();
       });
     }
     if (this.titleLayout) {
       this.titleLayout.addEventListener('change', () => {
-        this.titleOptions.layout = MAP_LAYOUTS[this.titleLayout.value] ? this.titleLayout.value : 'islands';
+        const nextLayout = MAP_LAYOUTS[this.titleLayout.value] ? this.titleLayout.value : 'islands';
+        if (this.titleOptions.layout === nextLayout) return;
+        this.titleOptions.layout = nextLayout;
         this.game.sound.unlock(); this.game.sound.play('ui');
         this.syncTitleUi();
+        this.refreshTitleBackdrop();
       });
     }
     if (this.titleIslandMin && this.titleIslandMax) {
@@ -31434,8 +31803,8 @@ class UI {
       };
       this.titleIslandMin.addEventListener('input', () => syncIslandSliders('min'));
       this.titleIslandMax.addEventListener('input', () => syncIslandSliders('max'));
-      this.titleIslandMin.addEventListener('change', () => { this.game.sound.unlock(); this.game.sound.play('ui'); });
-      this.titleIslandMax.addEventListener('change', () => { this.game.sound.unlock(); this.game.sound.play('ui'); });
+      this.titleIslandMin.addEventListener('change', () => { this.game.sound.unlock(); this.game.sound.play('ui'); this.scheduleTitleBackdropRefresh(80); });
+      this.titleIslandMax.addEventListener('change', () => { this.game.sound.unlock(); this.game.sound.play('ui'); this.scheduleTitleBackdropRefresh(80); });
       if (this.titleIslandCount) {
         this.titleIslandCount.addEventListener('input', () => {
           const ir = this._islandRangeFor(this.titleOptions);
@@ -31444,16 +31813,19 @@ class UI {
           this.titleIslandCount.value = String(v);
           this.syncTitleUi();
         });
-        this.titleIslandCount.addEventListener('change', () => { this.game.sound.unlock(); this.game.sound.play('ui'); });
+        this.titleIslandCount.addEventListener('change', () => { this.game.sound.unlock(); this.game.sound.play('ui'); this.scheduleTitleBackdropRefresh(80); });
       }
     }
     if (this.titleEnemies) {
       this.titleEnemies.addEventListener('click', (e) => {
         const btn = e.target.closest ? e.target.closest('[data-enemies]') : null;
         if (!btn) return;
-        this.titleOptions.enemies = clamp(Number(btn.dataset.enemies) || 1, 1, MAX_ENEMIES);
+        const nextEnemies = clamp(Number(btn.dataset.enemies) || 1, 1, MAX_ENEMIES);
+        if (this.titleOptions.enemies === nextEnemies) return;
+        this.titleOptions.enemies = nextEnemies;
         this.game.sound.unlock(); this.game.sound.play('click');
         this.syncTitleUi();
+        this.scheduleTitleBackdropRefresh(60);
       });
     }
     if (this.titleDifficulty) {
@@ -31709,6 +32081,48 @@ class UI {
     }
   }
 
+  /**
+   * Пересобрать карту-фон под титульным меню под текущие настройки генерации
+   * (форма карты, размер, число островов, противники). Титульное окно остаётся открытым,
+   * камера снова встаёт на домашний остров, а кэш рельефа строится заново.
+   */
+  refreshTitleBackdrop() {
+    if (!this.titleOpen) return;
+    const g = this.game;
+    const seed = (g.seed >>> 0) || 1;
+    const o = this.titleOptions;
+    const opts = Object.assign({}, o);
+    opts.enemyColors = Array.isArray(o.enemyColors) ? o.enemyColors.slice() : ['crimson', 'emerald', 'amber', 'violet'];
+    const se = o.startElements && typeof o.startElements === 'object' ? o.startElements : {};
+    opts.startElements = {
+      player: Array.isArray(se.player) ? se.player.slice() : [],
+      enemies: [0, 1, 2, 3].map(i => (Array.isArray(se.enemies) && Array.isArray(se.enemies[i])) ? se.enemies[i].slice() : [])
+    };
+    g.speed = 1;
+    g.newGame(seed, opts);
+    g.paused = true;
+    g.camera.view = null;
+    this.applyFactionTheme();
+    this.updateViewport();
+    this.initCamera();
+    if (this.renderer) {
+      this.renderer._staticCache = null;
+      this.renderer._mmBase = null;
+    }
+    this._lastTitleRender = 0;
+    this.syncTitleUi();
+  }
+
+  /** Отложенное обновление фона при перетаскивании ползунков, чтобы не пересобирать карту на каждый шаг. */
+  scheduleTitleBackdropRefresh(delay) {
+    if (!this.titleOpen) return;
+    if (this._titleRefreshTimer) clearTimeout(this._titleRefreshTimer);
+    this._titleRefreshTimer = setTimeout(() => {
+      this._titleRefreshTimer = 0;
+      this.refreshTitleBackdrop();
+    }, Math.max(0, Number(delay) || 120));
+  }
+
   /** Показать титульный экран (старт, кнопка «Заново», «Настройки старта» после матча). */
   showTitle() {
     if (!this.titleModal) return;
@@ -31739,6 +32153,7 @@ class UI {
 
   startFromTitle() {
     if (!this.titleOpen) return;
+    if (this._titleRefreshTimer) { clearTimeout(this._titleRefreshTimer); this._titleRefreshTimer = 0; }
     const opts = Object.assign({}, this.titleOptions);
     this.titleModal.classList.add('hidden');
     this.titleOpen = false;
@@ -34512,7 +34927,13 @@ class UI {
           }
         }
         if (mp && mp.role === 'host' && mp.matchActive) mp.tickHost(now);
-        this.renderer.render();
+        // На титульном экране карта лишь медленно дрейфует на фоне меню — 30 кадров/с достаточно
+        // и заметно снижает нагрузку, пока открыто окно настроек. В бою рендерим каждый кадр.
+        const titleBgThrottle = this.titleOpen && this._lastTitleRender && (now - this._lastTitleRender < 32);
+        if (!titleBgThrottle) {
+          this._lastTitleRender = this.titleOpen ? now : 0;
+          this.renderer.render();
+        }
         // Счётчик FPS (обновляется ~4 раза в секунду; показ включается в меню настроек)
         this._fpsFrames += 1;
         if (!this._fpsLast) this._fpsLast = now;
